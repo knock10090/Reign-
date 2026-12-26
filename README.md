@@ -1,37 +1,53 @@
-# REIGN — Strong on your terms
+# REIGN · Version 2
 
-A personal full-body fitness and wellness journal based on Conquer, with a midnight-blue and champagne-gold theme, a custom crown icon and the supplied motivational workout photo (cropped to the actual photograph; no retouching).
+Personal strength and wellness journal with a midnight-blue and champagne-gold theme. The banner uses a background-blurred edit of the supplied photo and only the REIGN wordmark.
 
-## Publish with GitHub Pages
-1. Create a new repository named `REIGN` (separate from Conquer).
-2. Extract this archive and upload the **contents** of the REIGN folder to the repository root, including `.nojekyll`. Do not upload the ZIP itself.
-3. In the repository, open Settings → Pages. Choose Deploy from a branch, main, /(root), then Save.
-4. Open the Pages URL on Lauren's iPhone in Safari, choose Share → Add to Home Screen.
-5. Open once online to install the offline cache. Subsequent usage is available offline after the service worker has cached the files.
+## Update your existing GitHub Pages installation
 
-**Important photo privacy:** GitHub Pages is generally public, even for some private repositories. The bundled `hero.jpg` is the supplied personal photograph and will be accessible to anyone who can access the deployed files. Only deploy the image after obtaining Lauren's permission and considering the other people visible in it. If you prefer a public-safe deployment, replace `hero.jpg` with an image you are happy to share (retain the exact filename). The app does not upload logs or personal entries, but local storage is not encrypted or password protected. Never commit exported JSON or CSV files.
+1. Before updating, open REIGN on the same device you have used for logging and export a JSON backup in Program.
+2. Extract this ZIP; upload the **contents** of the REIGN folder to the root of the existing REIGN repository, replacing the old files. Include `.nojekyll`. Do not upload the ZIP or backups to GitHub.
+3. Leave the existing GitHub Pages publishing settings and URL unchanged.
+4. After GitHub Pages finishes deploying, refresh/reopen REIGN online. The cache version has changed to v2. Saved records use the same local-storage key as before. If necessary, close and reopen the app while connected to the internet.
+5. On iPhone, use Safari → Share → Add to Home Screen for standalone installation.
 
-## Start and rhythm
-- Default start date: Monday, December 28, 2026, matching the initial Conquer schedule. Change the start date in Program.
-- Monday, Wednesday and Friday alternate full-body A/B/A and B/A/B. Tuesday and Thursday offer optional gentle mobility; weekends are rest days.
-- The two full-body sessions use 5 movements and 1–2 light working sets as tolerated. Assisted pull-ups are optional in B.
-- Allow roughly 30–50 minutes for warm-up, lifting with unrushed rests, and cool-down; finish earlier whenever needed. A two-minute rest countdown is optional and does not require restarting when it ends.
-- The training plan is a template, **not a medical prescription**. For a known heart rhythm condition, get individualized clinician guidance before starting and follow any exercise and fluid limits. This app cannot diagnose symptoms or determine safe heart rates. If you have new or concerning symptoms, stop activity and seek medical guidance; call 911 for chest pain, fainting, severe breathlessness or a sudden racing heartbeat with dizziness.
+The new rotation applies to unlogged dates. Saved historical workouts retain their workout types and records. Existing sauna-minute entries (if any) become the first sauna session. Backups from version 1 remain compatible.
 
-Sources for general precautions:
-- Mayo Clinic — https://www.mayoclinic.org/diseases-conditions/supraventricular-tachycardia/diagnosis-treatment/drc-20355249
-- American Heart Association — https://www.heart.org/en/health-topics/cardiac-rehab/getting-physically-active/develop-a-physical-activity-plan-for-you
+**Photo privacy:** GitHub Pages is generally public. The bundled edited photograph can be viewed by anyone who can access the published files. Obtain Lauren's permission before publishing it. You can replace `hero.jpg` with a public-safe image while keeping the same filename. The app doesn't send logs to a server, but local storage is not encrypted or password protected.
 
-## Tracking and progression
-- Log actual reps, weight, completed working sets and a 1–5 difficulty rating. For dumbbells use weight per hand. Compare only the same movement and equipment.
-- Foundation mode repeats comfortable targets, or suggests scaling back. No increases until clinician clearance is self-attested in Program and Steady is selected.
-- Steady mode may suggest a single additional rep or a small weight change (never both) after two comparable completed easy sessions with symptoms explicitly marked None, subject to clearance. This is a conservative logging heuristic, not a clinical recommendation. Optional pull-up suggestions never decrease assistance automatically.
-- Training readiness, symptoms, total minutes, optional heart rate, gentle cardio minutes and notes can be recorded. Symptom entries suppress progression suggestions. Seek guidance before resuming exercise if symptoms occur.
-- Monday weigh-in (optional), monthly clothing fitment, and Stats. No starting weight, targets or actual check-in records have been invented. Clothing size hints are 14/32 jeans and XL shirts; enter or correct and save the first check-in if desired.
-- Band-assisted, machine-assisted and strict pull-up records are separate. Band color does not indicate a standard amount of assistance.
-- Blue hydration meter with quick/custom entries, date history and undo; one US gallon (128 fl oz) is carried over as an adjustable tracking reference. It is not a required intake. Never force a fluid target, and follow clinician advice.
+## Weekly training
 
-## Data and backups
-REIGN uses its own local-storage key and cache, separate from Conquer. The installation's journal is stored in its current browser/device; there is no automatic sync, account, or backend. Export backups regularly from Program. JSON backup import replaces the current REIGN log, and accepts REIGN backups only. CSV is for review. Clearing browser data or changing devices may erase records. Weight is hidden from the Training dashboard by default; weight records are still readable in Stats.
+| Day | Routine |
+| --- | --- |
+| Monday | Full body A: squat, bench press, pulldown, light RDL, dead bug |
+| Tuesday | Cardio & stretch A: gentle treadmill walk, stretching |
+| Wednesday | Full body B: leg press/supported squat, incline press, cable row, glute bridge, bird dog; optional assisted pull-ups |
+| Thursday | Cardio & stretch B: gentle stationary bike, stretching |
+| Friday | Full body C: supported low step-up, seated dumbbell press, chest-supported row, hamstring curl, Pallof press |
+| Saturday & Sunday | Rest |
 
-The app is intended for GitHub Pages; it is not pre-published. You can also preview with a local static web server (e.g. `python3 -m http.server 8000` from the folder). Offline installation requires HTTPS or localhost.
+Each strength session includes lower body, upper-body pushing and pulling, and core work. Keep the workout under one hour and finish early whenever needed. Adjust the default start date in Program, or choose a different workout type on a date.
+
+The daily readiness check adjusts the suggested volume and reps:
+- Feeling good: two light working sets per movement.
+- A little tired: two sets at lower reps, with lighter comfortable weights.
+- Low energy or soreness: one easy set per movement; reduce cardio time or rest.
+- Palpitations, dizziness or feeling unwell: no workout suggestion; record a rest day or previously completed activity.
+
+The plan is not a medical prescription. A readiness check cannot establish whether exercise is safe with a known heart rhythm condition. Discuss suitable exercise, progression and heat exposure with your clinician before starting; follow individualized limits. Do not strain, hold your breath, or exercise through symptoms. Stop and seek medical guidance for new or concerning symptoms. Call 911 for chest pain, fainting, severe shortness of breath, or a sudden racing heartbeat with dizziness.
+
+General sources:
+- Mayo Clinic https://www.mayoclinic.org/diseases-conditions/supraventricular-tachycardia/diagnosis-treatment/drc-20355249
+- American Heart Association https://www.heart.org/en/health-topics/cardiac-rehab/getting-physically-active/develop-a-physical-activity-plan-for-you
+- Mayo Clinic on dehydration https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-qa-how-does-dehydration-affect-the-heart/
+
+## Logging
+
+- Exercise sets, reps, actual loads and 1–5 difficulty. Foundation mode holds or reduces targets; Steady mode can suggest one additional rep after two comparable easy, completed symptom-free sessions. Daily readiness takes priority. No automatic load increases.
+- Optional assisted pull-ups distinguish strict, band and machine assistance. Band colors are not standardized.
+- Cardio activity, actual duration, distance, stretching, heart rate if recorded, and notes.
+- Optional sauna log: check Sauna used, enter the actual duration in minutes and optional time of day for each round, and add/remove rounds. Total minutes are calculated automatically. No heat exposure schedule is prescribed; do not use sauna while symptomatic, dizzy, dehydrated or unwell. Ask your clinician whether heat exposure is appropriate.
+- Daily creatine and protein amounts in grams, editable in Training and Hydration. Fields track actual daily totals, not suggested doses or nutrition requirements.
+- Monday weigh-ins (optional), monthly clothing fitment, Stats, adjustable water reference and entry history. The 128 fl oz hydration display is an adjustable tracking reference, not a required amount.
+- Local JSON backups and CSV export include readiness, cardio, sauna rounds, creatine and protein.
+
+REIGN stores data locally in this device's browser, independently of CONQUER. Keep the same browser and installation URL, and export regular backups before changing devices, resetting site data, or modifying the app.

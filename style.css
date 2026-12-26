@@ -127,3 +127,30 @@ input::placeholder,textarea::placeholder{color:#8299ad}.check{background:#0d1d2e
 .session-flow>div{padding:9px 6px}.session-flow strong{font-size:14px}.session-flow span{font-size:10px}
 .rest-control{padding:10px}.rest-control .btn{padding:10px}.card{border-radius:14px}
 }
+
+/* REIGN v2: simple, photo-first banner; daily readiness picks */
+.art{isolation:isolate}
+.art img{width:100%;height:100%;object-fit:cover;object-position:center 44%;filter:none}
+.art-shade{background:linear-gradient(180deg,transparent 20%,#0b182515 55%,#0b1825df 100%)}
+.art-copy{left:18px;right:18px;bottom:18px}
+.art-copy strong{margin:0;color:#f5dfaa;font:700 37px/1 Georgia,"Times New Roman",serif;letter-spacing:4px;text-shadow:0 3px 12px #000b}
+.ready-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ready-btn{display:flex;align-items:center;gap:9px;text-align:left;min-height:58px;padding:10px;border:1px solid #46617c;border-radius:12px;background:#112238;color:#e3ecf3;font-size:14px;line-height:1.3}
+.ready-btn span{display:inline-grid;place-items:center;border:1px solid #4e6880;border-radius:50%;height:25px;width:25px;flex-shrink:0;color:#e3ca91;font-weight:700}
+.ready-btn.chosen{border:2px solid #e3c58a;background:#30495b;color:#f8e1a8;padding:9px}
+.ready-btn:last-child span{color:#f4bdab}.ready-btn:last-child.chosen{border-color:#e4a48b;background:#3f2c2c;color:#ffd5c1}
+.sauna-card{background:#292a2c;border:1px solid #80634a;border-radius:12px;padding:12px 14px}
+.sauna-card .tag{color:#f7c88f;border-color:#80634a}
+@media(max-width:760px){
+.art{height:192px;max-height:none}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-position:center 41%}
+.art-shade{background:linear-gradient(0deg,#081422b8 0%,#08142222 37%,transparent 68%)}
+.art-copy{left:16px;bottom:13px;right:auto;max-width:none}
+.art-copy strong{font-size:32px;letter-spacing:4px}
+}
+.sauna-rounds{display:grid;gap:10px;margin:10px 0 0}
+.sauna-round{padding:12px;border:1px solid #735c49;background:#201f23;border-radius:10px}
+.sauna-round .profile-line{margin-bottom:8px}
+.sauna-round strong{color:#efd2a1}
+.sauna-round .btn{padding:5px 9px;min-height:34px;font-size:12px}
+.nutrition-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
