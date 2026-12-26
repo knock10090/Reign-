@@ -28,6 +28,8 @@ const A=[
  e('chest','Dumbbell bench press',2,'8–10 reps'),
  e('pulldown','Lat pulldown',2,'8–10 reps'),
  e('hinge','Light dumbbell Romanian deadlift',2,'8–10 reps'),
+ {...e('calfraise','Standing calf raise (supported)',2,'10–12 reps','Reps','Added (lb)'),accessory:true},
+ {...e('triceps','Cable rope triceps pressdown',2,'8–10 reps'),accessory:true},
  e('deadbug','Dead bug',2,'6–8 reps / side','Reps / side','Added (lb)')
 ];
 const B=[
@@ -35,6 +37,8 @@ const B=[
  e('incline','Incline dumbbell press',2,'8–10 reps'),
  e('row','Seated cable row',2,'8–10 reps'),
  e('bridge','Glute bridge',2,'8–10 reps','Reps','Added (lb)'),
+ {...e('lateral','Dumbbell lateral raise',2,'8–10 reps'),accessory:true},
+ {...e('bicep','Dumbbell biceps curl',2,'8–10 reps'),accessory:true},
  e('birddog','Bird dog',2,'6–8 reps / side','Reps / side','Added (lb)'),
  {...e('pullup','Assisted pull-ups (optional)',1,'3–5 reps','Reps','Assist (lb)'),optional:true}
 ];
@@ -53,11 +57,13 @@ const C=[
  e('shoulder','Seated dumbbell shoulder press',2,'8–10 reps'),
  e('supportedrow','Chest-supported dumbbell row',2,'8–10 reps'),
  e('legcurl','Seated or lying hamstring curl',2,'8–10 reps'),
+ {...e('chestmachine','Machine chest press',2,'8–10 reps'),accessory:true},
+ {...e('hammer','Dumbbell hammer curl',2,'8–10 reps'),accessory:true},
  e('corepress','Standing cable Pallof press',2,'6–8 reps / side','Reps / side','Weight (lb)')
 ];
 const MODES={
  easy:{label:'Foundation',description:'Repeat comfortable sets; reduce effort if needed.',fraction:0,repStep:0,minRating:0},
- medium:{label:'Steady',description:'Optional rep changes after repeated easy, symptom-free sessions.',fraction:.02,repStep:1,minRating:2}
+ medium:{label:'Steady',description:'Optional rep changes after repeated comfortable sessions.',fraction:.02,repStep:1,minRating:2}
 };
 
 const hiddenWeight=()=>state.settings?.hideWeight!==false;
@@ -66,9 +72,9 @@ const RATING_NOTES=['Very light effort','Several good reps left','Ease back if b
 function mode(){return state.settings?.intensity==='medium'?'medium':'easy'}
 function validRating(r){return Number.isInteger(r)&&r>=1&&r<=5}
 const TYPES={
- A:{name:'Full body A',short:'Full A',desc:'Squat · push · pull · hinge · core',mins:40,ex:A},
- B:{name:'Full body B',short:'Full B',desc:'Legs · press · row · glutes · core',mins:45,ex:B},
- C:{name:'Full body C',short:'Full C',desc:'Step-ups · shoulder press · row · hamstrings · core',mins:40,ex:C},
+ A:{name:'Full body A',short:'Full A',desc:'Squat · push · pull · hinge · core',mins:55,ex:A},
+ B:{name:'Full body B',short:'Full B',desc:'Legs · press · row · glutes · core',mins:55,ex:B},
+ C:{name:'Full body C',short:'Full C',desc:'Step-ups · shoulder press · row · hamstrings · core',mins:55,ex:C},
  walk:{name:'Cardio & stretch A',short:'Walk',desc:'Easy treadmill walk · gentle stretching',mins:30,cardio:'Treadmill walk'},
  bike:{name:'Cardio & stretch B',short:'Bike',desc:'Easy stationary bike · gentle stretching',mins:30,cardio:'Stationary bike'},
  mobility:{name:'Gentle recovery',short:'Recover',desc:'Optional gentle movement if comfortable',mins:15},
@@ -82,6 +88,13 @@ function type(d){return Object.hasOwn(TYPES,state.days[d]?.override)?state.days[
 function migrateV2(p){
  if(p.settings)delete p.settings.cleared;
  p.nutrition??={};
+ for(const day of Object.values(p.days||{})){
+  if(day.readiness==='symptoms')day.readiness='rest';
+  for(const ss of Object.values(day.sessions||{})){
+   if(ss.readiness==='symptoms')ss.readiness='rest';
+   if(ss.symptoms==='yes'&&!day.readiness)day.readiness='rest';
+  }
+ }
  for(const day of Object.values(p.days||{})){
   for(const ss of Object.values(day.sessions||{})){
    if(!Array.isArray(ss.saunaRounds)&&(ss.sauna||Number(ss.saunaMinutes)>0)){
@@ -100,18 +113,27 @@ state=migrateV2(state);save();
 function session(d,t=type(d),create=false){if(!create)return state.days[d]?.sessions?.[t]||{};const day=state.days[d]??=( {sessions:{}} );day.override??=t;day.sessions??={};return day.sessions[t]??={exercises:{},mob:{}}}
 function existing(d){return session(d)}
 function complete(d){return !!existing(d).complete}
-function readiness(d){const day=state.days[d],s=existing(d);return Object.values(day?.sessions||{}).some(x=>x.symptoms==='yes')?'symptoms':day?.readiness||s.readiness||''}
+function readiness(d){const day=state.days[d],s=existing(d),v=day?.readiness||s.readiness||'';return v==='symptoms'?'rest':Object.hasOwn(READY,v)?v:''}
 const READY={
- good:{name:'Feeling good',label:'Normal session',sets:2,cardio:'10–20 min',time:'35–45 min',text:'Two comfortable working sets per movement. Keep a light effort and leave several reps in reserve.'},
- okay:{name:'A little tired',label:'Easier session',sets:2,cardio:'5–15 min',time:'25–40 min',text:'Use lighter weights and the low end of the reps. Take longer rests, and finish early if needed.'},
- tired:{name:'Low energy / sore',label:'Light session',sets:1,cardio:'5–10 min or rest',time:'15–30 min',text:'One easy set per movement, fewer reps, lighter load. A rest day is fine.'},
- symptoms:{name:'Palpitations / dizzy / unwell',label:'Rest today',sets:0,cardio:'No cardio',time:'Rest',text:'Do not exercise or use the sauna. Stop and seek medical guidance before resuming.'},
- '':{name:'Not answered',label:'Choose how you feel',sets:1,cardio:'Optional easy movement',time:'Plan preview',text:'Answer the check-in to personalize your session. Until then, the plan is a light preview.'}
+ good:{name:'Feeling good',label:'Full session',sets:2,cardio:'10–20 min',time:'50–60 min',strengthTime:'40 min',text:'Seven movements, two comfortable sets each. Begin with lighter loads and leave several reps in reserve.'},
+ okay:{name:'A little tired',label:'Easier session',sets:2,cardio:'5–15 min',time:'35–45 min',strengthTime:'25 min',text:'Two easy sets on the main movements, one set on the extra movements. Use lighter weights and the lower rep target.'},
+ tired:{name:'Low energy / sore',label:'Light session',sets:1,cardio:'5–10 min or rest',time:'20–30 min',strengthTime:'10 min',text:'One easy set on each of the five main movements. Skip the extras and take longer rests if needed.'},
+ rest:{name:'Rest day',label:'Recovery day',sets:0,cardio:'No cardio',time:'Rest',strengthTime:'Rest',text:'Take the day off and recover. No need to make up missed workouts.'},
+ '':{name:'Not answered',label:'Choose how you feel',sets:1,cardio:'Optional easy movement',time:'Plan preview',strengthTime:'10 min',text:'Choose your energy level to see today’s plan. The preview shows the light version.'}
 };
 function profile(d){return READY[readiness(d)]||READY['']}
-function plannedSetCount(d,ex){return Math.min(ex.sets,profile(d).sets)}
-function rowCount(d,ex){return Math.min(3,Math.max(existing(d).exercises?.[ex.id]?.length||0,plannedSetCount(d,ex)))}
-function scaledTarget(d,ex){const {low,high}=targetRange(ex),side=ex.unit==='Reps / side'?' / side':'';const r=readiness(d);if(r==='symptoms')return 'Saved sets';if(r==='good')return ex.target;if(r==='okay')return low+' reps'+side;return Math.max(1,low-2)+'–'+low+' reps'+side}
+function plannedSetCount(d,ex){
+ const r=readiness(d);
+ // Good: full seven movements; easier: accessories have one set; low: only five main exercises.
+ if(r==='rest')return 0;
+ if(ex.optional)return r==='good'?Math.min(1,ex.sets):0;
+ if(ex.accessory)return r==='good'?ex.sets:r==='okay'?1:0;
+ return Math.min(ex.sets,profile(d).sets);
+}
+function displayExercises(d,p){const s=existing(d);return (p.ex||[]).filter(x=>s.complete&&d<today()?!!(s.exercises?.[x.id]?.length||s.ratings?.[x.id]):plannedSetCount(d,x)>0||s.exercises?.[x.id]?.length||s.ratings?.[x.id])}
+function sessionTime(d,t){const r=readiness(d);if(r==='rest'||!r)return profile(d).time;if(isStrength(t))return profile(d).time;return r==='good'?'25–45 min':r==='okay'?'20–40 min':'15–30 min'}
+function rowCount(d,ex){const s=existing(d),n=s.exercises?.[ex.id]?.length||0;return Math.min(3,s.complete&&d<today()?n:Math.max(n,plannedSetCount(d,ex)))}
+function scaledTarget(d,ex){const {low,high}=targetRange(ex),side=ex.unit==='Reps / side'?' / side':'';const r=readiness(d);if(r==='rest')return 'Saved sets';if(r==='good')return ex.target;if(r==='okay')return low+' reps'+side;return Math.max(1,low-2)+'–'+low+' reps'+side}
 function setEntry(d,ex,i){const ss=session(d,type(d),true);ss.exercises??={};const arr=ss.exercises[ex]??=[];while(arr.length<=i)arr.push({});return arr[i]??=( {})}
 function setCount(d,ex){return Array.from({length:rowCount(d,ex)},(_,i)=>!!existing(d).exercises?.[ex.id]?.[i]?.done).filter(Boolean).length}
 function checkAll(d,ex){const n=rowCount(d,ex);const now=setCount(d,ex)!==n;for(let i=0;i<n;i++)setEntry(d,ex.id,i).done=now;save(false);render()}
@@ -150,7 +172,7 @@ function exerciseHistory(d,id,includeCurrent=false){
 const finiteEntry=v=>v!==''&&v!=null&&Number.isFinite(Number(v))&&Number(v)>=0;
 function summarizeExercise(rec,ex){
   if(!rec)return null;
-  const isBody=['deadbug','birddog','bridge'].includes(ex.id),assist=ex.id==='pullup';
+  const isBody=['deadbug','birddog','bridge','calfraise'].includes(ex.id),assist=ex.id==='pullup';
   const performed=rec.rows.filter(r=>r.done&&finiteEntry(r.reps)&&Number(r.reps)>0&&(finiteEntry(r.weight)||isBody));
   if(!performed.length)return null;
   const loads=performed.map(r=>finiteEntry(r.weight)?Number(r.weight):0);
@@ -165,20 +187,20 @@ function nextSuggestion(ex,history,intensity=mode()){
  const last=summarizeExercise(history[0],ex);if(!last)return null;
  const {low,high,seconds}=targetRange(ex),prior=summarizeExercise(history[1],ex);
  let {load,reps,rating,isBody}=last,kind='hold',reason='Repeat a comfortable working target, or choose less effort.';
- const symptom=history[0]?.symptoms==='yes'||history[0]?.readiness==='symptoms';
+ const symptom=history[0]?.symptoms==='yes'||['rest','symptoms'].includes(history[0]?.readiness);
  if(symptom)return null;
  if(validRating(rating)&&rating>=3){
   kind='reduce';load=isBody?0:Math.max(0,Math.floor(load*.9*2)/2);reps=Math.min(low,reps);
   reason='Ease back. Keep breathing comfortably; never strain or push through symptoms.';
  }else if(!validRating(rating)||!last.all||!last.uniform){reason='Keep this as a baseline; complete and rate comparable working sets before considering changes.';reps=Math.min(reps,high)}
- else if(intensity==='medium'&&rating<=2&&last.all&&last.uniform&&prior?.all&&prior.uniform&&validRating(prior.rating)&&prior.rating<=2&&prior.load===load&&history[0]?.symptoms==='no'&&history[1]?.symptoms==='no'&&history[0]?.readiness==='good'&&history[1]?.readiness==='good'){
-  if(reps<high){reps+=1;kind='increase';reason='Two comfortable symptom-free sessions. One extra controlled rep is optional if still comfortable and within your clinician’s exercise guidance.'}
+ else if(intensity==='medium'&&rating<=2&&last.all&&last.uniform&&prior?.all&&prior.uniform&&validRating(prior.rating)&&prior.rating<=2&&prior.load===load&&history[0]?.symptoms!=='yes'&&history[1]?.symptoms!=='yes'&&history[0]?.readiness==='good'&&history[1]?.readiness==='good'){
+  if(reps<high){reps+=1;kind='increase';reason='Two comfortable, easy-rated sessions. One extra controlled rep is optional if still comfortable and within your clinician’s exercise guidance.'}
   
  }
  return {load,reps,kind,reason,rating,date:last.date,seconds,isBody};
 }
 function suggestionMarkup(ex,rec,heading){
-  if(!rec||!readiness(selected)||readiness(selected)==='symptoms')return '';
+  if(!rec||!readiness(selected)||readiness(selected)==='rest')return '';
   if(readiness(selected)!=='good'){
    const {low}=targetRange(ex);
    if(ex.id==='pullup')return '';
@@ -194,10 +216,10 @@ function ratingMarkup(d,ex){
  const row='<div class="rating-panel"><div class="rating-head"><span>Exercise difficulty</span><strong>'+ (valid?r+'/5 · '+RATING_LABELS[r-1]:'Not rated')+'</strong></div><div class="rating-options" role="group" aria-label="'+h(ex.name+' difficulty, 1 to 5')+'">'+RATING_LABELS.map((name,i)=>'<button type="button" class="rating-button '+(r===i+1?'chosen':'')+'" aria-pressed="'+(r===i+1)+'" aria-label="'+(i+1)+' — '+h(name)+'" title="'+h(RATING_NOTES[i])+'" data-action="rate-exercise" data-value="'+ex.id+':'+(i+1)+'">'+(i+1)+'</button>').join('')+'</div><div class="rating-caption"><span>Very easy</span><span>Too hard</span></div><div class="small muted">'+(valid?h(RATING_NOTES[r-1]):'Rate how the working sets felt after you finish.')+'</div></div>';
  const history=exerciseHistory(d,ex.id,true);
  const rec=valid&&history[0]?.date===d?nextSuggestion(ex,history):null;
- return row+(rec?suggestionMarkup(ex,rec,'Next-session suggestion'):valid?'<div class="small muted coach-unavailable">'+'Suggestions require logged sets and no reported symptoms.'+'</div>':'');
+ return row+(rec?suggestionMarkup(ex,rec,'Next-session suggestion'):valid?'<div class="small muted coach-unavailable">'+'Suggestions require logged sets and a difficulty rating.'+'</div>':'');
 }
 function suggestionSettings(){
- return '<div class="settings-row"><h3>Progression preference</h3><div class="mode-grid" role="group" aria-label="Progression preference">'+Object.entries(MODES).map(([id,m])=>'<button type="button" class="mode-card '+(id===mode()?'chosen':'')+'" aria-pressed="'+(id===mode())+'" data-action="set-intensity" data-value="'+id+'"><strong>'+h(m.label)+(id===mode()?' ✓':'')+'</strong><span>'+h(m.description)+'</span></button>').join('')+'</div><p class="small muted">Feeling good never means you have to push harder. Steady may suggest one extra rep after two comparable easy sessions with no reported symptoms. The daily check-in takes priority.</p></div>';
+ return '<div class="settings-row"><h3>Progression preference</h3><div class="mode-grid" role="group" aria-label="Progression preference">'+Object.entries(MODES).map(([id,m])=>'<button type="button" class="mode-card '+(id===mode()?'chosen':'')+'" aria-pressed="'+(id===mode())+'" data-action="set-intensity" data-value="'+id+'"><strong>'+h(m.label)+(id===mode()?' ✓':'')+'</strong><span>'+h(m.description)+'</span></button>').join('')+'</div><p class="small muted">Feeling good never means you have to push harder. Steady may suggest one extra rep after two comparable completed easy sessions, if within your clinician’s exercise guidance. The daily check-in takes priority.</p></div>';
 }
 const PULL_METHODS={strict:'Strict (unassisted)',band:'Band-assisted',machine:'Machine-assisted',other:'Other assisted'};
 const BANDS={yellow:['Yellow','#ecd35f'],red:['Red','#e36565'],black:['Black','#111111'],purple:['Purple','#b785e5'],green:['Green','#73ce8a'],blue:['Blue','#73adf5'],orange:['Orange','#ea9855'],gray:['Gray','#a2a5a6'],white:['White','#f5f5f5'],pink:['Pink','#ef98c3'],other:['Other / multiple','#93979a']};
@@ -231,7 +253,7 @@ function pullSummary(rec,ex){
  return {first,method,reps,all,uniform,identified,rating:rec.rating,date:rec.date};
 }
 function nextPullupSuggestion(ex,history,intensity=mode()){
- const last=pullSummary(history[0],ex);if(!last||history[0]?.symptoms==='yes'||history[0]?.readiness==='symptoms')return null;
+ const last=pullSummary(history[0],ex);if(!last||history[0]?.symptoms==='yes'||['rest','symptoms'].includes(history[0]?.readiness))return null;
  let reps=Math.min(last.reps,targetRange(ex).high),kind='hold',assistanceLabel=last.uniform?pullLabel(last.first):'Same assistance setup(s)',reason='Keep the same comfortable assistance. This movement is optional.';
  if(validRating(last.rating)&&last.rating>=3){kind='reduce';reps=Math.max(1,Math.min(2,last.reps));assistanceLabel='More assistance or skip';reason='Avoid straining. Substitute the pulldown or skip if this is not comfortable.'}
  return {load:0,reps,kind,reason,rating:last.rating,date:last.date,seconds:false,assist:true,assistanceLabel};
@@ -326,20 +348,20 @@ function stat(label,value,caption){return '<div class="stat"><small>'+label+'</s
 function hasLoggedActivity(s){return !!(s.complete||Number(s.sessionMinutes)>0||Number(s.minutes)>0||Object.values(s.exercises||{}).some(rows=>rows.some(x=>x.done||finiteEntry(x.reps)&&Number(x.reps)>0))||Object.values(s.mob||{}).some(Boolean))}
 function training(){
 const d=selected,t=type(d),p=TYPES[t],s=existing(d),w=weeklyDates(d),done=w.filter(x=>complete(x)&&isStrength(type(x))).length,weight=latestMetric('weight'),r=readiness(d),adapt=profile(d);
-let total=0,doneSets=0;if(p.ex){total=p.ex.filter(x=>!x.optional).reduce((n,x)=>n+Math.max(plannedSetCount(d,x),existing(d).exercises?.[x.id]?.length||0),0);doneSets=p.ex.filter(x=>!x.optional).reduce((n,x)=>n+setCount(d,x),0)}
+let total=0,doneSets=0;const exercises=displayExercises(d,p),historic=s.complete&&d<today();if(p.ex){total=exercises.filter(x=>!x.optional).reduce((n,x)=>n+(historic?(s.exercises?.[x.id]?.length||0):Math.max(plannedSetCount(d,x),s.exercises?.[x.id]?.length||0)),0);doneSets=exercises.filter(x=>!x.optional).reduce((n,x)=>n+setCount(d,x),0)}
 const inStart=diff(d,state.start)>=0;const weekLabel=inStart?'WEEK '+(weekN(d)+1):'PREPARATION';
 return '<div class="page-head"><div><div class="eyebrow">'+weekLabel+' · '+h(phase(d))+'</div><h1>YOUR TRAINING</h1><p class="subtitle">'+h(fmt(d,{weekday:'long',month:'long',day:'numeric',year:'numeric'}))+'</p></div>'+datebar()+'</div>'+
 '<div class="stats">'+stat('FULL BODY',done+'/3','This week')+stat('WATER',h(waterTotal(d))+' oz','Selected day')+stat('BODY WEIGHT',hiddenWeight()?'Private':weight?h(weight.value)+' lb':'—',hiddenWeight()?'View in Stats':'Optional check-in')+'</div>'+
 weekStrip()+weighInCard(d)+(t!=='rest'?readinessCard(d):'')+
-'<section class="card"><div class="work-head"><div><div class="eyebrow">'+h(isStrength(t)?'Strength':isCardio(t)?'Cardio & mobility':'Recovery')+'</div><h2>'+h(p.name)+'</h2><p class="subtitle">'+h(p.desc)+(t!=='rest'?' · '+h(adapt.time):'')+'</p></div><select id="workoutType" aria-label="Change workout for selected date">'+Object.entries(TYPES).map(([k,v])=>'<option value="'+k+'" '+(k===t?'selected':'')+'>'+h(v.name)+'</option>').join('')+'</select></div>'+
+'<section class="card"><div class="work-head"><div><div class="eyebrow">'+h(isStrength(t)?'Strength':isCardio(t)?'Cardio & mobility':'Recovery')+'</div><h2>'+h(p.name)+'</h2><p class="subtitle">'+h(p.desc)+(t!=='rest'?' · '+h(sessionTime(d,t)):'')+'</p></div><select id="workoutType" aria-label="Change workout for selected date">'+Object.entries(TYPES).map(([k,v])=>'<option value="'+k+'" '+(k===t?'selected':'')+'>'+h(v.name)+'</option>').join('')+'</select></div>'+
 (t!==planned(d)?'<p class="small muted">Schedule adjusted for this day. '+btn('Use scheduled','reset-type','ghost')+'</p>':'')+
-(r==='symptoms'?'<div class="notice safety section-gap"><strong>No workout suggested today.</strong><p>'+h(adapt.text)+'</p></div>'+ (p.ex&&Object.keys(s.exercises||{}).length?'<details><summary>View previously logged sets</summary>'+p.ex.filter(x=>s.exercises?.[x.id]?.length).map(x=>renderExercise(d,x,true)).join('')+'</details>':''):
+(r==='rest'?'<div class="notice safety section-gap"><strong>No workout suggested today.</strong><p>'+h(adapt.text)+'</p></div>'+ (p.ex&&Object.keys(s.exercises||{}).length?'<details><summary>View previously logged sets</summary>'+p.ex.filter(x=>s.exercises?.[x.id]?.length).map(x=>renderExercise(d,x,true)).join('')+'</details>':''):
 p.ex?'<div class="profile-line section-gap"><span class="field-label">Working sets completed</span><span class="tag" id="setProgress">'+doneSets+' / '+total+'</span></div><div class="progress-line"><div class="green" style="width:'+(total?doneSets/total*100:0)+'%"></div></div>'+
-'<div class="session-flow"><div><strong>5–10 min</strong><span>Gentle warm-up</span></div><div><strong>'+h(r==='tired'||!r?'10–15 min':'20–25 min')+'</strong><span>Full-body strength</span></div><div><strong>5–10 min</strong><span>Easy cool-down</span></div></div><p class="small muted">'+h(adapt.text)+' Breathe continuously, rest until comfortable, and stop early rather than exceed an hour. Dumbbells: weight per hand. Compare the same exercise variation.</p>'+restTimerMarkup()+p.ex.map(x=>x.optional?'<details class="optional-ex" '+(s.exercises?.[x.id]?.length||s.ratings?.[x.id]?'open':'')+'><summary>Optional assisted pull-ups</summary>'+renderExercise(d,x)+'</details>':renderExercise(d,x)).join(''):
+'<div class="session-flow"><div><strong>5–10 min</strong><span>Gentle warm-up</span></div><div><strong>'+h(adapt.strengthTime)+'</strong><span>Full-body strength</span></div><div><strong>5–10 min</strong><span>Easy cool-down</span></div></div><p class="small muted">'+h(adapt.text)+' Breathe continuously, rest until comfortable, and skip the extras or stop early rather than rush to fill the hour. Dumbbells: weight per hand. Compare the same exercise variation.</p>'+restTimerMarkup()+exercises.map(x=>x.optional?'<details class="optional-ex" '+(s.exercises?.[x.id]?.length||s.ratings?.[x.id]?'open':'')+'><summary>Optional assisted pull-ups</summary>'+renderExercise(d,x,historic||plannedSetCount(d,x)===0)+'</details>':renderExercise(d,x,historic||plannedSetCount(d,x)===0)).join(''):
 isCardio(t)?cardioPlan(d,p):t==='rest'?'<div class="notice section-gap">Rest is part of training. No workout required.</div>':'<p class="small muted">Gentle range of motion only. No need to force a stretch.</p>')+
 '</section>'+
-(r!=='symptoms'&&(isCardio(t)||t==='mobility')?mobility(d):'')+
-section('Session check-out','<div class="form-grid"><label class="field-wrap"><span class="field-label">Total session minutes</span>'+num('sessionMinutes',s.sessionMinutes,'Optional')+'</label><label class="field-wrap"><span class="field-label">Cardio minutes (actual)</span>'+num('minutes',s.minutes,'Optional')+'</label><label class="field-wrap"><span class="field-label">Symptoms during or after?</span><select id="symptoms"><option value="">Not answered</option><option value="no" '+(s.symptoms==='no'?'selected':'')+'>None</option><option value="yes" '+(s.symptoms==='yes'?'selected':'')+'>Yes — stop / seek guidance</option></select></label><label class="field-wrap"><span class="field-label">Heart rate, if recorded (bpm)</span>'+num('hr',s.hr,'Optional')+'</label></div>'+(s.symptoms==='yes'?'<div class="notice safety section-gap">Stop exercising. Seek medical guidance before resuming. Call 911 for chest pain, fainting, severe shortness of breath, or a sudden racing heartbeat with dizziness.</div>':'')+'<label class="field-wrap section-gap"><span class="field-label">How did it feel?</span><textarea id="notes" data-field="notes" placeholder="Energy, recovery, adjustments…">'+h(s.notes||'')+'</textarea></label>'+saunaMarkup(d)+(r==='symptoms'&&!hasLoggedActivity(s)?btn(s.skipped?'✓ Rest day recorded':'Record rest day','toggle-rest','full section-gap '+(s.skipped?'done':'primary')):btn(s.complete?'✓ Session logged — undo':'Finish / log session','toggle-complete','full section-gap '+(s.complete?'done':'primary'))))+
+(r!=='rest'&&(isCardio(t)||t==='mobility')?mobility(d):'')+
+section('Session check-out','<div class="form-grid"><label class="field-wrap"><span class="field-label">Total session minutes</span>'+num('sessionMinutes',s.sessionMinutes,'Optional')+'</label><label class="field-wrap"><span class="field-label">Cardio minutes (actual)</span>'+num('minutes',s.minutes,'Optional')+'</label><label class="field-wrap"><span class="field-label">Heart rate, if recorded (bpm)</span>'+num('hr',s.hr,'Optional')+'</label></div>'+'<label class="field-wrap section-gap"><span class="field-label">How did it feel?</span><textarea id="notes" data-field="notes" placeholder="Energy, recovery, adjustments…">'+h(s.notes||'')+'</textarea></label>'+saunaMarkup(d)+(r==='rest'&&!hasLoggedActivity(s)?btn(s.skipped?'✓ Rest day recorded':'Record rest day','toggle-rest','full section-gap '+(s.skipped?'done':'primary')):btn(s.complete?'✓ Session logged — undo':'Finish / log session','toggle-complete','full section-gap '+(s.complete?'done':'primary'))))+
 nutritionCard(d)+'<div class="footer-note">'+(storageOK?'Saved automatically on this device.':'Storage is unavailable. Export a backup from Program.')+' &nbsp;·&nbsp; You can select any date and edit its log.</div>';
 }
 function cardioPlan(d,p){
@@ -350,7 +372,7 @@ function saunaRounds(s){return Array.isArray(s.saunaRounds)?s.saunaRounds:(!s.sa
 function saunaTotal(s){return saunaRounds(s).reduce((n,x)=>n+(Number(x.minutes)||0),0)}
 function saunaCompleted(s){return saunaRounds(s).filter(x=>Number(x.minutes)>0||x.time).length}
 function saunaMarkup(d){
- const s=existing(d),blocked=readiness(d)==='symptoms',rounds=saunaRounds(s),on=!!s.sauna||rounds.length>0;
+ const s=existing(d),blocked=readiness(d)==='rest',rounds=saunaRounds(s),on=!!s.sauna||rounds.length>0;
  if((blocked||type(d)==='rest')&&!on)return '';
  return '<div class="sauna-card section-gap"><div class="profile-line"><h3>Sauna</h3><span class="tag">Optional log</span></div><label class="routine-row">'+check('sauna',on,'Sauna used')+'<span class="description"><div>Sauna used</div><small>Log rounds already completed.</small></span></label>'+(on?'<div class="sauna-rounds">'+rounds.map((x,i)=>'<div class="sauna-round"><div class="profile-line"><strong>Session '+(i+1)+'</strong>'+btn('Remove','sauna-remove','ghost',String(i))+'</div><div class="form-grid"><label class="field-wrap"><span class="field-label">Time of day (optional)</span><input type="time" data-field="sauna-time" data-round="'+i+'" value="'+h(x.time||'')+'"></label><label class="field-wrap"><span class="field-label">Duration (min)</span>'+num('sauna-duration',x.minutes,'Actual minutes','data-round="'+i+'" aria-label="Sauna session '+(i+1)+' minutes"')+'</label></div></div>').join('')+'</div>'+btn('+ Add session','sauna-add','ghost full section-gap')+'<div class="benchmark-row section-gap"><span>Total logged sauna time</span><strong id="saunaTotal">'+h(Math.round(saunaTotal(s)*10)/10)+' min</strong></div>':'')+'<p class="small muted">Heat and dehydration can strain the heart. Ask your clinician if sauna is appropriate; skip it if symptomatic, dizzy, dehydrated or unwell. Log actual sessions only; no heat protocol is prescribed.</p></div>';
 }
@@ -413,15 +435,16 @@ section('Check-in history',recent.length?'<div class="month-list">'+recent.map(d
 }
 function program(){
 return '<div class="page-head"><div><div class="eyebrow">Strong on your terms</div><h1>YOUR PROGRAM</h1><p class="subtitle">The goal is to feel stronger, not exhausted.</p></div></div>'+
-section('Full-body rhythm','<div class="plan-list">'+[['Monday','Full body A · optional weigh-in'],['Tuesday','Cardio & stretch A · walk'],['Wednesday','Full body B'],['Thursday','Cardio & stretch B · bike'],['Friday','Full body C'],['Saturday','Rest'],['Sunday','Rest']].map(([d,n])=>'<div class="plan-row"><span>'+d+'</span><strong>'+n+'</strong></div>').join('')+'</div><p class="small muted">Three distinct full-body routines each week, with easy cardio and stretching in between. Swap days or take extra recovery as needed.</p>')+
-section('The approach','<details open><summary>First weeks · Ease back in</summary><p>Ask your clinician what exercise and progression are appropriate before starting. Keep each session comfortable. One or two light working sets per movement are enough; rest until ready. No circuits, intervals, breath-holding or training to failure.</p></details><details><summary>When you are ready · Consistency</summary><p>The pre-workout check-in adjusts volume, reps and cardio time. Keep effort comfortable and the entire workout under an hour; finish earlier whenever necessary.</p></details><details><summary>Optional assisted pull-ups</summary><p>Use generous assistance if comfortable and appropriate for you. Use the same band or setup for comparable logs. Band color does not have a standardized resistance. A light pulldown is a suitable substitute.</p></details>'+safetyMarkup()+'<p class="small muted">General guidance: <a href="https://www.mayoclinic.org/diseases-conditions/supraventricular-tachycardia/diagnosis-treatment/drc-20355249" target="_blank" rel="noopener">Mayo Clinic — SVT</a> · <a href="https://www.heart.org/en/health-topics/cardiac-rehab/getting-physically-active/develop-a-physical-activity-plan-for-you" target="_blank" rel="noopener">American Heart Association — Physical activity</a>.</p>')+
+section('Full-body rhythm','<div class="plan-list">'+[['Monday','Full body A · optional weigh-in'],['Tuesday','Cardio & stretch A · walk'],['Wednesday','Full body B'],['Thursday','Cardio & stretch B · bike'],['Friday','Full body C'],['Saturday','Rest'],['Sunday','Rest']].map(([d,n])=>'<div class="plan-row"><span>'+d+'</span><strong>'+n+'</strong></div>').join('')+'</div><p class="small muted">Seven movements per strength day (two light sets each on good days); five main movements on low-energy days. Easy cardio and stretching in between. Swap days or take extra recovery as needed.</p>')+
+section('The approach','<details open><summary>First weeks · Ease back in</summary><p>Ask your clinician what exercise and progression are appropriate before starting. Keep each session comfortable. One or two light working sets per movement are enough; rest until ready. No circuits, intervals, breath-holding or training to failure.</p></details><details><summary>When you are ready · Consistency</summary><p>The energy check-in adjusts exercise selection, working sets, rep targets and cardio time. Normal strength sessions are planned for 50–60 minutes including warm-up and cool-down. Finish earlier when needed; do not rush your rest periods.</p></details><details><summary>Optional assisted pull-ups</summary><p>Use generous assistance if comfortable and appropriate for you. Use the same band or setup for comparable logs. Band color does not have a standardized resistance. A light pulldown is a suitable substitute.</p></details>'+safetyMarkup()+'<p class="small muted">General guidance: <a href="https://www.mayoclinic.org/diseases-conditions/supraventricular-tachycardia/diagnosis-treatment/drc-20355249" target="_blank" rel="noopener">Mayo Clinic — SVT</a> · <a href="https://www.heart.org/en/health-topics/cardiac-rehab/getting-physically-active/develop-a-physical-activity-plan-for-you" target="_blank" rel="noopener">American Heart Association — Physical activity</a>.</p>')+
 section('Settings',suggestionSettings()+hydrationSettings()+'<label class="routine-row"><input id="hideWeight" type="checkbox" class="check" '+(hiddenWeight()?'checked':'')+'><span class="description"><div>Keep weight off Training dashboard</div><small>Weight remains available in Stats if you choose to log it.</small></span></label><label class="field-wrap section-gap"><span class="field-label">Program start date</span><input type="date" id="startDate" value="'+state.start+'"></label><p class="small muted">Saved historical workouts retain their type.</p>'+btn('Save start date','save-start','primary'))+
 section('Your data & backups','<p class="small muted">All entries live on this device. They do not sync between devices and can be lost if browser data is cleared. Export regular backups; never publish your backups or logs.</p><div class="buttons">'+btn('Export backup','export-json','primary')+btn('Import backup','import-json')+btn('Export CSV','export-csv')+'</div><p class="small muted">On iPhone: open the published app in Safari, use Share, then Add to Home Screen. Keep using the same installed app and browser.</p>');
 }
 function safetyMarkup(){return '<div class="notice safety"><strong>Take your time. Listen to your body.</strong><p>Get clinician guidance before starting. If you experience new palpitations, unusual shortness of breath, lightheadedness or other symptoms, stop and seek medical guidance before resuming. Call 911 for chest pain, fainting, severe shortness of breath, or a sudden racing heartbeat with dizziness.</p><p>No app can determine a safe heart rate or diagnose a rhythm. Follow your clinician’s individual plan.</p></div>'}
 function readinessCard(d){
- const s=existing(d),r=readiness(d),a=profile(d);
- return '<section class="card readiness"><div class="card-title"><h2>How are you feeling today?</h2><span class="tag">'+h(a.label)+'</span></div><div class="ready-grid" role="group" aria-label="Pre-workout readiness">'+['good','okay','tired','symptoms'].map(k=>'<button class="ready-btn '+((state.days[d]?.readiness||s.readiness)===k?'chosen':'')+'" data-action="ready" data-value="'+k+'" aria-pressed="'+((state.days[d]?.readiness||s.readiness)===k)+'"><span>'+({good:'●',okay:'◐',tired:'○',symptoms:'!'})[k]+'</span><strong>'+h(READY[k].name)+'</strong></button>').join('')+'</div><p class="small muted">'+h(a.text)+'</p>'+(r==='symptoms'?safetyMarkup():'')+'</section>';
+ const r=readiness(d),a=profile(d),t=type(d);
+ const copy=isStrength(t)||r==='rest'?a.text:({good:'Easy conversational cardio, followed by gentle stretching.',okay:'Shorter, comfortable cardio and stretching. Take breaks as needed.',tired:'Try a little gentle movement or stretching only; rest if needed.', '':'Choose your energy level to see today’s plan.'})[r];
+ return '<section class="card readiness"><div class="card-title"><h2>How are you feeling today?</h2><span class="tag">'+h(a.label)+'</span></div><div class="ready-grid" role="group" aria-label="Pre-workout readiness">'+['good','okay','tired','rest'].map(k=>'<button class="ready-btn '+(r===k?'chosen':'')+'" data-action="ready" data-value="'+k+'" aria-pressed="'+(r===k)+'"><span>'+({good:'●',okay:'◐',tired:'○',rest:'—'})[k]+'</span><strong>'+h(READY[k].name)+'</strong></button>').join('')+'</div><p class="small muted">'+h(copy)+'</p><p class="small muted">If you feel unwell, rest. Follow your clinician’s exercise guidance.</p></section>';
 }
 let restUntil=0,restTicker=null;
 function restTimerMarkup(){return '<div class="rest-control"><div><strong id="restDisplay">Rest as needed</strong><span>Resume only when you feel comfortable.</span></div><button class="btn ghost" data-action="rest-start">2 min rest</button><button class="btn ghost" data-action="rest-stop">Reset</button></div>'}
@@ -438,7 +461,7 @@ document.addEventListener('click',ev=>{
 const b=ev.target.closest('button');if(!b)return;
 if(b.dataset.tab){nav(b.dataset.tab);return}
 const a=b.dataset.action,v=b.dataset.value;if(!a)return;
-if(a==='ready'){if(!['good','okay','tired','symptoms'].includes(v))return;updateSessionField('readiness',v);state.days[selected].readiness=v;save(false);render()}
+if(a==='ready'){if(!['good','okay','tired','rest'].includes(v))return;updateSessionField('readiness',v);state.days[selected].readiness=v;save(false);render()}
 else if(a==='rest-start'){restUntil=Date.now()+120000;clearInterval(restTicker);restTicker=setInterval(paintRest,250);paintRest()}
 else if(a==='rest-stop'){restUntil=0;clearInterval(restTicker);paintRest()}
 else if(a==='goto')selectDate(v);
@@ -486,7 +509,7 @@ else updateSessionField(f,value)
 document.addEventListener('change',ev=>{
 const el=ev.target,f=el.dataset.field;if(el.id==='selectDate'){selectDate(el.value);return}
 if(el.id==='hideWeight'){(state.settings??={}).hideWeight=el.checked;save(false);render();return}
-if(el.id==='readiness'||el.id==='symptoms'||el.id==='cardioActivity'){updateSessionField(el.id,el.value);render();return}
+if(el.id==='readiness'||el.id==='cardioActivity'){updateSessionField(el.id,el.value);render();return}
 if(el.id==='waterDate'){if(validDate(el.value)&&el.value<=today()){waterDate=el.value;render()}return}
 if(f==='pull-method'||f==='pull-band'){
  const i=Number(el.dataset.set);if(!Number.isInteger(i)||i<0||i>=3)return;
@@ -500,7 +523,7 @@ if(f==='pull-method'||f==='pull-band'){
 }
 if(el.id==='checkinDate'){if(validDate(el.value)){selected=el.value;render()}return}
 if(el.id==='workoutType'){if(Object.hasOwn(TYPES,el.value)){(state.days[selected]??={sessions:{}}).override=el.value;save(false);render()}return}
-if((f==='reps'||f==='weight')&&el.type==='number'){const ss=existing(selected);if(validRating(ss.ratings?.[el.dataset.ex])){const ex=TYPES[type(selected)].ex?.find(x=>x.id===el.dataset.ex);if(ex){const panel=el.closest('.exercise');const existingRatings=panel?.querySelector('.rating-panel');if(existingRatings){let ending=existingRatings.nextElementSibling;if(ending?.classList.contains('coach-tip')||ending?.classList.contains('coach-unavailable'))ending.remove();const hist=exerciseHistory(selected,ex.id,true);const rec=hist[0]?.date===selected?nextSuggestion(ex,hist):null;existingRatings.insertAdjacentHTML('afterend',rec?suggestionMarkup(ex,rec,'Next-session suggestion'):'<div class="small muted coach-unavailable">'+'Suggestions require completed logged sets and no reported symptoms.'+'</div>');}}}return}
+if((f==='reps'||f==='weight')&&el.type==='number'){const ss=existing(selected);if(validRating(ss.ratings?.[el.dataset.ex])){const ex=TYPES[type(selected)].ex?.find(x=>x.id===el.dataset.ex);if(ex){const panel=el.closest('.exercise');const existingRatings=panel?.querySelector('.rating-panel');if(existingRatings){let ending=existingRatings.nextElementSibling;if(ending?.classList.contains('coach-tip')||ending?.classList.contains('coach-unavailable'))ending.remove();const hist=exerciseHistory(selected,ex.id,true);const rec=hist[0]?.date===selected?nextSuggestion(ex,hist):null;existingRatings.insertAdjacentHTML('afterend',rec?suggestionMarkup(ex,rec,'Next-session suggestion'):'<div class="small muted coach-unavailable">'+'Suggestions require completed logged sets and a difficulty rating.'+'</div>');}}}return}
 if(el.type!=='checkbox'||!f)return;
 if(f==='exercise'){const ex=TYPES[type(selected)].ex?.find(x=>x.id===el.dataset.ex);if(ex)checkAll(selected,ex);return}
 if(f==='setdone'){setEntry(selected,el.dataset.ex,+el.dataset.set).done=el.checked;save(false);render();return}
@@ -511,7 +534,7 @@ if(f==='mob'){const s=session(selected,type(selected),true);(s.mob??={})[el.data
 });
 function download(name,data,mime){let u=URL.createObjectURL(new Blob([data],{type:mime})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);toast('Export prepared.')}
 function exportCSV(){
- const header=['Date','Session','Completed','Exercise','Set','Reps/seconds','Weight or assistance (lb)','Set complete','Difficulty (1–5)','Cardio minutes','Distance mi','Avg HR','Effort','Notes','Weight lb','Waist in','Pull-ups','Push-ups','Hang seconds','Resting HR','Mobility movements completed','Session minutes','Pull-up assistance method','Band color / description','Water intake fl oz','Pants size','Pants fit','Shirt size','Shirt fit','Belt notch','Clothing notes','Readiness','Symptoms','Cardio activity','Sauna used','Sauna minutes','Rest day logged','Creatine g','Protein g','Sauna session number','Sauna time of day','Sauna session minutes'];
+ const header=['Date','Session','Completed','Exercise','Set','Reps/seconds','Weight or assistance (lb)','Set complete','Difficulty (1–5)','Cardio minutes','Distance mi','Avg HR','Effort','Notes','Weight lb','Waist in','Pull-ups','Push-ups','Hang seconds','Resting HR','Mobility movements completed','Session minutes','Pull-up assistance method','Band color / description','Water intake fl oz','Pants size','Pants fit','Shirt size','Shirt fit','Belt notch','Clothing notes','Readiness','Legacy symptoms (prior versions only)','Cardio activity','Sauna used','Sauna minutes','Rest day logged','Creatine g','Protein g','Sauna session number','Sauna time of day','Sauna session minutes'];
  const cells=[header],row=(columns={})=>{const r=Array(header.length).fill('');for(const [i,v] of Object.entries(columns))r[+i]=v??'';cells.push(r)};
  for(const d of Object.keys(state.days).sort()){
    for(const [t,s] of Object.entries(state.days[d].sessions||{})){
