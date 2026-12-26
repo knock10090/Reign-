@@ -15,7 +15,7 @@ const fmt=(s,opts={weekday:'long',month:'long',day:'numeric'})=>parse(s).toLocal
 const monthTitle=s=>fmt(s+'-01',{month:'long',year:'numeric'});
 const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(parse(s))&&key(parse(s))===s;
 const dateTime=new Date();
-const defaultState=()=>({version:1,app:'reign',start:'2026-12-28',days:{},metrics:{},goals:{},hydration:{},nutrition:{},clothing:{},settings:{intensity:'easy',waterTarget:128,hideWeight:true}});
+const defaultState=()=>({version:1,app:'reign',start:'2026-12-28',days:{},metrics:{},goals:{},hydration:{},nutrition:{},clothing:{},settings:{intensity:'medium',waterTarget:128,hideWeight:false}});
 let state=defaultState(),storageOK=true;
 try{const saved=localStorage.getItem(KEY);if(saved){const p=JSON.parse(saved);if(p.app==='reign'&&p.version===1&&p.days&&p.metrics&&p.goals&&validDate(p.start))state=p;}}catch{storageOK=false}
 function save(silent=true){try{localStorage.setItem(KEY,JSON.stringify(state));storageOK=true;return true}catch{storageOK=false;if(!silent)toast('Could not save on this device. Export a backup now.');return false}}
@@ -61,12 +61,20 @@ const C=[
  {...e('hammer','Dumbbell hammer curl',2,'8–10 reps'),accessory:true},
  e('corepress','Standing cable Pallof press',2,'6–8 reps / side','Reps / side','Weight (lb)')
 ];
+// Alternatives use their own exercise IDs, weights and difficulty history.
+const VARIANTS={
+ chest:[{...e('barbellbench','Barbell bench press',2,'8–10 reps','Reps','Total bar + plates (lb)'),progression:true},{...e('chestmachineA','Machine chest press (A)',2,'8–10 reps'),easier:true}],
+ incline:[{...e('inclinemachine','Incline machine chest press',2,'8–10 reps'),easier:true}],
+ row:[{...e('supportedmachineB','Chest-supported machine row',2,'8–10 reps'),easier:true}],
+ shoulder:[{...e('shouldermachine','Machine shoulder press',2,'8–10 reps'),easier:true}],
+ stepup:[{...e('legpressC','Light leg press (C)',2,'8–10 reps'),easier:true}]
+};
 const MODES={
  easy:{label:'Foundation',description:'Repeat comfortable sets; reduce effort if needed.',fraction:0,repStep:0,minRating:0},
- medium:{label:'Steady',description:'Optional rep changes after repeated comfortable sessions.',fraction:.02,repStep:1,minRating:2}
+ medium:{label:'Steady',description:'Optional reps, load progression and exercise alternatives from logged performance.',fraction:.02,repStep:1,minRating:2}
 };
 
-const hiddenWeight=()=>state.settings?.hideWeight!==false;
+const hiddenWeight=()=>state.settings?.hideWeight===true;
 const RATING_LABELS=['Very easy','Comfortable','Challenging','Hard','Too hard'];
 const RATING_NOTES=['Very light effort','Several good reps left','Ease back if breathing is strained','Reduce effort next time','Stop, recover and discuss symptoms with your clinician'];
 function mode(){return state.settings?.intensity==='medium'?'medium':'easy'}
@@ -86,7 +94,9 @@ const isStrength=t=>['A','B','C'].includes(t);
 const isCardio=t=>['walk','bike'].includes(t);
 function type(d){return Object.hasOwn(TYPES,state.days[d]?.override)?state.days[d].override:planned(d)}
 function migrateV2(p){
- if(p.settings)delete p.settings.cleared;
+ p.settings??={};
+ if(!p.upgradeV4){p.settings.hideWeight=false;p.settings.intensity='medium';p.upgradeV4=true;}
+ delete p.settings.cleared;
  p.nutrition??={};
  for(const day of Object.values(p.days||{})){
   if(day.readiness==='symptoms')day.readiness='rest';
@@ -98,8 +108,9 @@ function migrateV2(p){
  for(const day of Object.values(p.days||{})){
   for(const ss of Object.values(day.sessions||{})){
    if(!Array.isArray(ss.saunaRounds)&&(ss.sauna||Number(ss.saunaMinutes)>0)){
-    ss.sauna=true;ss.saunaRounds=[{time:'',minutes:Number(ss.saunaMinutes)>0?Number(ss.saunaMinutes):''}];delete ss.saunaMinutes;
+    ss.sauna=true;ss.saunaRounds=[{start:'',minutes:Number(ss.saunaMinutes)>0?Number(ss.saunaMinutes):''}];delete ss.saunaMinutes;
    }
+   for(const round of ss.saunaRounds||[]){if(round.start===undefined&&round.time!==undefined)round.start=round.time;if(round.start===undefined)round.start='';delete round.time;}
   }
  }
  if(p.scheduleVersion===2)return p;
@@ -130,7 +141,20 @@ function plannedSetCount(d,ex){
  if(ex.accessory)return r==='good'?ex.sets:r==='okay'?1:0;
  return Math.min(ex.sets,profile(d).sets);
 }
-function displayExercises(d,p){const s=existing(d);return (p.ex||[]).filter(x=>s.complete&&d<today()?!!(s.exercises?.[x.id]?.length||s.ratings?.[x.id]):plannedSetCount(d,x)>0||s.exercises?.[x.id]?.length||s.ratings?.[x.id])}
+function catalog(t){return (TYPES[t]?.ex||[]).flatMap(x=>[x,...(VARIANTS[x.id]||[])])}
+function slotFor(t,id){return (TYPES[t]?.ex||[]).find(x=>x.id===id||(VARIANTS[x.id]||[]).some(v=>v.id===id))}
+function hasExerciseLog(s,id){return !!(validRating(s.ratings?.[id])||s.exercises?.[id]?.some(r=>r.done||finiteEntry(r.reps)||finiteEntry(r.weight)))}
+function chosenExercise(d,base){
+ const ss=existing(d),options=[base,...(VARIANTS[base.id]||[])],logged=options.filter(x=>hasExerciseLog(ss,x.id));
+ if(logged.length)return logged.find(x=>x.id===ss.exerciseChoices?.[base.id])||logged[0];
+ const chosen=options.find(x=>x.id===ss.exerciseChoices?.[base.id]);
+ return chosen?.progression&&readiness(d)!=='good'?base:chosen||base;
+}
+function routineExercises(d,p=TYPES[type(d)]){
+ const ss=existing(d);
+ return (p.ex||[]).flatMap(base=>{const active=chosenExercise(d,base),other=[base,...(VARIANTS[base.id]||[])].filter(x=>x.id!==active.id&&hasExerciseLog(ss,x.id));return [active,...other]});
+}
+function displayExercises(d,p){const s=existing(d);return routineExercises(d,p).filter(x=>s.complete&&d<today()?!!(s.exercises?.[x.id]?.length||s.ratings?.[x.id]):plannedSetCount(d,x)>0||s.exercises?.[x.id]?.length||s.ratings?.[x.id])}
 function sessionTime(d,t){const r=readiness(d);if(r==='rest'||!r)return profile(d).time;if(isStrength(t))return profile(d).time;return r==='good'?'25–45 min':r==='okay'?'20–40 min':'15–30 min'}
 function rowCount(d,ex){const s=existing(d),n=s.exercises?.[ex.id]?.length||0;return Math.min(3,s.complete&&d<today()?n:Math.max(n,plannedSetCount(d,ex)))}
 function scaledTarget(d,ex){const {low,high}=targetRange(ex),side=ex.unit==='Reps / side'?' / side':'';const r=readiness(d);if(r==='rest')return 'Saved sets';if(r==='good')return ex.target;if(r==='okay')return low+' reps'+side;return Math.max(1,low-2)+'–'+low+' reps'+side}
@@ -165,7 +189,7 @@ function exerciseHistory(d,id,includeCurrent=false){
     if(!rows.length&&!validRating(rated))continue;
     // Ignore a truly empty planning stub.
     if(!validRating(rated)&&!rows.some(r=>r.done||r.reps!==''&&r.reps!=null||r.weight!==''&&r.weight!=null))continue;
-    out.push({date,rows,rating:validRating(rated)?rated:null,type:t,symptoms:ss.symptoms,readiness:ss.readiness});
+    out.push({date,rows,rating:validRating(rated)?rated:null,type:t,symptoms:ss.symptoms,readiness:ss.readiness,complete:!!ss.complete});
   }
   return out;
 }
@@ -178,26 +202,59 @@ function summarizeExercise(rec,ex){
   const loads=performed.map(r=>finiteEntry(r.weight)?Number(r.weight):0);
   const load=assist?Math.max(...loads):Math.min(...loads);
   const reps=Math.floor(Math.min(...performed.map(r=>Number(r.reps))));
-  const plannedSets=weekN(rec.date)<2?Math.min(2,ex.sets):ex.sets;
+  const plannedSets=ex.sets;
   const all=performed.length>=plannedSets&&performed.length===rec.rows.length&&rec.rows.every(r=>r.done);
   return {load,reps,all,uniform:loads.every(x=>x===load),rating:rec.rating,date:rec.date,assist,isBody};
+}
+function easyPair(ex,history,top=false){
+ const a=summarizeExercise(history[0],ex),b=summarizeExercise(history[1],ex),high=targetRange(ex).high;
+ return !!(a&&b&&history[0].complete&&history[1].complete&&history[0].readiness==='good'&&history[1].readiness==='good'&&history[0].symptoms!=='yes'&&history[1].symptoms!=='yes'&&a.all&&b.all&&a.uniform&&b.uniform&&validRating(a.rating)&&validRating(b.rating)&&a.rating<=2&&b.rating<=2&&a.load===b.load&&(!top||a.reps>=high&&b.reps>=high));
 }
 function nextSuggestion(ex,history,intensity=mode()){
  if(ex.id==='pullup')return nextPullupSuggestion(ex,history,intensity);
  const last=summarizeExercise(history[0],ex);if(!last)return null;
  const {low,high,seconds}=targetRange(ex),prior=summarizeExercise(history[1],ex);
- let {load,reps,rating,isBody}=last,kind='hold',reason='Repeat a comfortable working target, or choose less effort.';
+ let {load,reps,rating,isBody}=last,kind='hold',reason='Repeat a comfortable working target, or choose less effort.';reps=Math.min(reps,high);
  const symptom=history[0]?.symptoms==='yes'||['rest','symptoms'].includes(history[0]?.readiness);
  if(symptom)return null;
  if(validRating(rating)&&rating>=3){
   kind='reduce';load=isBody?0:Math.max(0,Math.floor(load*.9*2)/2);reps=Math.min(low,reps);
   reason='Ease back. Keep breathing comfortably; never strain or push through symptoms.';
  }else if(!validRating(rating)||!last.all||!last.uniform){reason='Keep this as a baseline; complete and rate comparable working sets before considering changes.';reps=Math.min(reps,high)}
- else if(intensity==='medium'&&rating<=2&&last.all&&last.uniform&&prior?.all&&prior.uniform&&validRating(prior.rating)&&prior.rating<=2&&prior.load===load&&history[0]?.symptoms!=='yes'&&history[1]?.symptoms!=='yes'&&history[0]?.readiness==='good'&&history[1]?.readiness==='good'){
-  if(reps<high){reps+=1;kind='increase';reason='Two comfortable, easy-rated sessions. One extra controlled rep is optional if still comfortable and within your clinician’s exercise guidance.'}
-  
+ else if(intensity==='medium'&&easyPair(ex,history)){
+  if(reps<high){reps+=1;kind='increase';reason='Two comfortable, completed sessions. One extra controlled rep is optional if still comfortable and within your clinician’s exercise guidance.'}
+  else if(!isBody&&easyPair(ex,history,true)){kind='increase';reps=Math.min(reps,high);reason='Both completed sessions reached the top of the rep range comfortably at the same load. Repeat this target, or consider the smallest available weight increment with lower reps only if appropriate under your clinician’s guidance. No automatic increase.'}
  }
  return {load,reps,kind,reason,rating,date:last.date,seconds,isBody};
+}
+// Exercise changes are suggestions only. They must be accepted before any sets or ratings are logged.
+function offeredVariant(d,x){
+ const base=slotFor(type(d),x.id),ss=existing(d),r=readiness(d);
+ if(!base||!VARIANTS[base.id]||ss.complete||!['good','okay'].includes(r)||[base,...VARIANTS[base.id]].some(v=>hasExerciseLog(ss,v.id)))return null;
+ if(x.id!==base.id)return {target:base,reason:'Return to your original exercise if you prefer. Your past records stay separate.'};
+ if(ss.exerciseChoices?.[base.id]===base.id)return null;
+ const hist=exerciseHistory(d,base.id),last=summarizeExercise(hist[0],base);
+ // Hard recent efforts favor a supported machine variation, not more intensity.
+ if(last&&validRating(last.rating)&&last.rating>=3){
+  const alt=VARIANTS[base.id].find(v=>v.easier);
+  if(alt)return {target:alt,reason:'Your last working sets were challenging. A supported alternative may be more comfortable. Start with a fresh, easy baseline.'};
+ }
+ const prog=VARIANTS[base.id].find(v=>v.progression);
+ if(prog&&r==='good'&&mode()==='medium'){
+  const recent=exerciseHistory(d,prog.id)[0],summary=summarizeExercise(recent,prog);
+  if(summary&&recent.complete&&recent.readiness==='good'&&recent.symptoms!=='yes'&&summary.all&&validRating(summary.rating)&&summary.rating<=2&&(!hist[0]||recent.date>hist[0].date))return {target:prog,reason:'Your last barbell session was comfortable. Continue with the barbell if you prefer.'};
+  if(easyPair(base,hist,true)&&(!recent||recent.date<hist[0].date))return {target:prog,reason:'Two completed dumbbell sessions reached the top of the rep range comfortably at the same load. If appropriate for you, try a light barbell with a spotter or safeties. Log a new baseline; do not convert dumbbell loads.'};
+ }
+ return null;
+}
+function variantMarkup(d,x,loggedOnly){
+ if(loggedOnly)return '';
+ const opt=offeredVariant(d,x);
+ if(!opt){
+  if(x.id==='chest'&&!existing(d).complete&&!hasExerciseLog(existing(d),x.id)&&readiness(d)==='good'&&mode()==='medium')return '<p class="small muted variant-note">Barbell bench press can be offered after two comparable completed, easy-rated sessions at the top of the rep range.</p>';
+  return '';
+ }
+ return '<div class="variant-card"><div class="profile-line"><strong>'+h(opt.target.name)+'</strong><span class="tag">Exercise option</span></div><p class="small muted">'+h(opt.reason)+'</p>'+btn('Use this exercise','choose-variant','ghost full',x.id+':'+opt.target.id)+'</div>';
 }
 function suggestionMarkup(ex,rec,heading){
   if(!rec||!readiness(selected)||readiness(selected)==='rest')return '';
@@ -219,7 +276,7 @@ function ratingMarkup(d,ex){
  return row+(rec?suggestionMarkup(ex,rec,'Next-session suggestion'):valid?'<div class="small muted coach-unavailable">'+'Suggestions require logged sets and a difficulty rating.'+'</div>':'');
 }
 function suggestionSettings(){
- return '<div class="settings-row"><h3>Progression preference</h3><div class="mode-grid" role="group" aria-label="Progression preference">'+Object.entries(MODES).map(([id,m])=>'<button type="button" class="mode-card '+(id===mode()?'chosen':'')+'" aria-pressed="'+(id===mode())+'" data-action="set-intensity" data-value="'+id+'"><strong>'+h(m.label)+(id===mode()?' ✓':'')+'</strong><span>'+h(m.description)+'</span></button>').join('')+'</div><p class="small muted">Feeling good never means you have to push harder. Steady may suggest one extra rep after two comparable completed easy sessions, if within your clinician’s exercise guidance. The daily check-in takes priority.</p></div>';
+ return '<div class="settings-row"><h3>Progression preference</h3><div class="mode-grid" role="group" aria-label="Progression preference">'+Object.entries(MODES).map(([id,m])=>'<button type="button" class="mode-card '+(id===mode()?'chosen':'')+'" aria-pressed="'+(id===mode())+'" data-action="set-intensity" data-value="'+id+'"><strong>'+h(m.label)+(id===mode()?' ✓':'')+'</strong><span>'+h(m.description)+'</span></button>').join('')+'</div><p class="small muted">Feeling good never means you have to push harder. Steady uses two comparable completed easy sessions to offer an extra rep, an optional smallest load increase, or a suitable exercise variation. Challenging sets suggest easing back. Changes are optional and the daily check-in takes priority.</p></div>';
 }
 const PULL_METHODS={strict:'Strict (unassisted)',band:'Band-assisted',machine:'Machine-assisted',other:'Other assisted'};
 const BANDS={yellow:['Yellow','#ecd35f'],red:['Red','#e36565'],black:['Black','#111111'],purple:['Purple','#b785e5'],green:['Green','#73ce8a'],blue:['Blue','#73adf5'],orange:['Orange','#ea9855'],gray:['Gray','#a2a5a6'],white:['White','#f5f5f5'],pink:['Pink','#ef98c3'],other:['Other / multiple','#93979a']};
@@ -355,29 +412,48 @@ return '<div class="page-head"><div><div class="eyebrow">'+weekLabel+' · '+h(ph
 weekStrip()+weighInCard(d)+(t!=='rest'?readinessCard(d):'')+
 '<section class="card"><div class="work-head"><div><div class="eyebrow">'+h(isStrength(t)?'Strength':isCardio(t)?'Cardio & mobility':'Recovery')+'</div><h2>'+h(p.name)+'</h2><p class="subtitle">'+h(p.desc)+(t!=='rest'?' · '+h(sessionTime(d,t)):'')+'</p></div><select id="workoutType" aria-label="Change workout for selected date">'+Object.entries(TYPES).map(([k,v])=>'<option value="'+k+'" '+(k===t?'selected':'')+'>'+h(v.name)+'</option>').join('')+'</select></div>'+
 (t!==planned(d)?'<p class="small muted">Schedule adjusted for this day. '+btn('Use scheduled','reset-type','ghost')+'</p>':'')+
-(r==='rest'?'<div class="notice safety section-gap"><strong>No workout suggested today.</strong><p>'+h(adapt.text)+'</p></div>'+ (p.ex&&Object.keys(s.exercises||{}).length?'<details><summary>View previously logged sets</summary>'+p.ex.filter(x=>s.exercises?.[x.id]?.length).map(x=>renderExercise(d,x,true)).join('')+'</details>':''):
+(r==='rest'?'<div class="notice safety section-gap"><strong>No workout suggested today.</strong><p>'+h(adapt.text)+'</p></div>'+ (p.ex&&Object.keys(s.exercises||{}).length?'<details><summary>View previously logged sets</summary>'+routineExercises(d,p).filter(x=>s.exercises?.[x.id]?.length).map(x=>renderExercise(d,x,true)).join('')+'</details>':''):
 p.ex?'<div class="profile-line section-gap"><span class="field-label">Working sets completed</span><span class="tag" id="setProgress">'+doneSets+' / '+total+'</span></div><div class="progress-line"><div class="green" style="width:'+(total?doneSets/total*100:0)+'%"></div></div>'+
-'<div class="session-flow"><div><strong>5–10 min</strong><span>Gentle warm-up</span></div><div><strong>'+h(adapt.strengthTime)+'</strong><span>Full-body strength</span></div><div><strong>5–10 min</strong><span>Easy cool-down</span></div></div><p class="small muted">'+h(adapt.text)+' Breathe continuously, rest until comfortable, and skip the extras or stop early rather than rush to fill the hour. Dumbbells: weight per hand. Compare the same exercise variation.</p>'+restTimerMarkup()+exercises.map(x=>x.optional?'<details class="optional-ex" '+(s.exercises?.[x.id]?.length||s.ratings?.[x.id]?'open':'')+'><summary>Optional assisted pull-ups</summary>'+renderExercise(d,x,historic||plannedSetCount(d,x)===0)+'</details>':renderExercise(d,x,historic||plannedSetCount(d,x)===0)).join(''):
+'<div class="session-flow"><div><strong>5–10 min</strong><span>Gentle warm-up</span></div><div><strong>'+h(adapt.strengthTime)+'</strong><span>Full-body strength</span></div><div><strong>5–10 min</strong><span>Easy cool-down</span></div></div><p class="small muted">'+h(adapt.text)+' Breathe continuously, rest until comfortable, and skip the extras or stop early rather than rush to fill the hour. Dumbbells: weight per hand. Barbell: total bar plus plates. Compare the same exercise variation.</p>'+restTimerMarkup()+exercises.map(x=>x.optional?'<details class="optional-ex" '+(s.exercises?.[x.id]?.length||s.ratings?.[x.id]?'open':'')+'><summary>Optional assisted pull-ups</summary>'+renderExercise(d,x,historic||plannedSetCount(d,x)===0)+'</details>':renderExercise(d,x,historic||plannedSetCount(d,x)===0)).join(''):
 isCardio(t)?cardioPlan(d,p):t==='rest'?'<div class="notice section-gap">Rest is part of training. No workout required.</div>':'<p class="small muted">Gentle range of motion only. No need to force a stretch.</p>')+
 '</section>'+
 (r!=='rest'&&(isCardio(t)||t==='mobility')?mobility(d):'')+
-section('Session check-out','<div class="form-grid"><label class="field-wrap"><span class="field-label">Total session minutes</span>'+num('sessionMinutes',s.sessionMinutes,'Optional')+'</label><label class="field-wrap"><span class="field-label">Cardio minutes (actual)</span>'+num('minutes',s.minutes,'Optional')+'</label><label class="field-wrap"><span class="field-label">Heart rate, if recorded (bpm)</span>'+num('hr',s.hr,'Optional')+'</label></div>'+'<label class="field-wrap section-gap"><span class="field-label">How did it feel?</span><textarea id="notes" data-field="notes" placeholder="Energy, recovery, adjustments…">'+h(s.notes||'')+'</textarea></label>'+saunaMarkup(d)+(r==='rest'&&!hasLoggedActivity(s)?btn(s.skipped?'✓ Rest day recorded':'Record rest day','toggle-rest','full section-gap '+(s.skipped?'done':'primary')):btn(s.complete?'✓ Session logged — undo':'Finish / log session','toggle-complete','full section-gap '+(s.complete?'done':'primary'))))+
-nutritionCard(d)+'<div class="footer-note">'+(storageOK?'Saved automatically on this device.':'Storage is unavailable. Export a backup from Program.')+' &nbsp;·&nbsp; You can select any date and edit its log.</div>';
+section('Session check-out','<div class="form-grid"><label class="field-wrap"><span class="field-label">Total session minutes</span>'+num('sessionMinutes',s.sessionMinutes,'Optional')+'</label><label class="field-wrap"><span class="field-label">Cardio minutes (actual)</span>'+num('minutes',s.minutes,'Optional')+'</label><label class="field-wrap"><span class="field-label">Heart rate, if recorded (bpm)</span>'+num('hr',s.hr,'Optional')+'</label></div>'+'<label class="field-wrap section-gap"><span class="field-label">How did it feel?</span><textarea id="notes" data-field="notes" placeholder="Energy, recovery, adjustments…">'+h(s.notes||'')+'</textarea></label>'+(r==='rest'&&!hasLoggedActivity(s)?btn(s.skipped?'✓ Rest day recorded':'Record rest day','toggle-rest','full section-gap '+(s.skipped?'done':'primary')):btn(s.complete?'✓ Session logged — undo':'Finish / log session','toggle-complete','full section-gap '+(s.complete?'done':'primary'))))+
+nutritionCard(d)+saunaCard(d,s)+'<div class="footer-note">'+(storageOK?'Saved automatically on this device.':'Storage is unavailable. Export a backup from Program.')+' &nbsp;·&nbsp; You can select any date and edit its log.</div>';
 }
 function cardioPlan(d,p){
  const s=existing(d),adapt=profile(d);
  return '<div class="session-flow"><div><strong>5–10 min</strong><span>Slow warm-up</span></div><div><strong>'+h(adapt.cardio)+'</strong><span>Easy conversational cardio</span></div><div><strong>5–10 min</strong><span>Slow cool-down</span></div></div><p class="small muted">Choose the treadmill or bike at a comfortable conversational effort, then stretch gently. No intervals or incline targets. Shorten or skip cardio if tired; stop if symptoms develop.</p><div class="form-grid section-gap"><label class="field-wrap"><span class="field-label">Cardio activity</span><select id="cardioActivity"><option value="">Choose activity</option>'+['Treadmill walk','Stationary bike','Other easy cardio','Stretching only'].map(x=>'<option '+(s.cardioActivity===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label><label class="field-wrap"><span class="field-label">Distance (mi, optional)</span>'+num('distance',s.distance,'Optional')+'</label></div><p class="small muted">Suggested: '+h(p.cardio)+'; record your actual time below.</p>';
 }
-function saunaRounds(s){return Array.isArray(s.saunaRounds)?s.saunaRounds:(!s.sauna&&!(Number(s.saunaMinutes)>0)?[]:[{time:'',minutes:Number(s.saunaMinutes)>0?Number(s.saunaMinutes):''}])}
-function saunaTotal(s){return saunaRounds(s).reduce((n,x)=>n+(Number(x.minutes)||0),0)}
-function saunaCompleted(s){return saunaRounds(s).filter(x=>Number(x.minutes)>0||x.time).length}
-function saunaMarkup(d){
- const s=existing(d),blocked=readiness(d)==='rest',rounds=saunaRounds(s),on=!!s.sauna||rounds.length>0;
- if((blocked||type(d)==='rest')&&!on)return '';
- return '<div class="sauna-card section-gap"><div class="profile-line"><h3>Sauna</h3><span class="tag">Optional log</span></div><label class="routine-row">'+check('sauna',on,'Sauna used')+'<span class="description"><div>Sauna used</div><small>Log rounds already completed.</small></span></label>'+(on?'<div class="sauna-rounds">'+rounds.map((x,i)=>'<div class="sauna-round"><div class="profile-line"><strong>Session '+(i+1)+'</strong>'+btn('Remove','sauna-remove','ghost',String(i))+'</div><div class="form-grid"><label class="field-wrap"><span class="field-label">Time of day (optional)</span><input type="time" data-field="sauna-time" data-round="'+i+'" value="'+h(x.time||'')+'"></label><label class="field-wrap"><span class="field-label">Duration (min)</span>'+num('sauna-duration',x.minutes,'Actual minutes','data-round="'+i+'" aria-label="Sauna session '+(i+1)+' minutes"')+'</label></div></div>').join('')+'</div>'+btn('+ Add session','sauna-add','ghost full section-gap')+'<div class="benchmark-row section-gap"><span>Total logged sauna time</span><strong id="saunaTotal">'+h(Math.round(saunaTotal(s)*10)/10)+' min</strong></div>':'')+'<p class="small muted">Heat and dehydration can strain the heart. Ask your clinician if sauna is appropriate; skip it if symptomatic, dizzy, dehydrated or unwell. Log actual sessions only; no heat protocol is prescribed.</p></div>';
+function saunaRounds(s){return Array.isArray(s?.saunaRounds)?s.saunaRounds:[]}
+function loggedRounds(s){return s?.sauna?saunaRounds(s).filter(r=>finiteEntry(r.minutes)&&Number(r.minutes)>0):[]}
+function saunaMinutes(s){return Math.round(loggedRounds(s).reduce((n,r)=>n+Number(r.minutes),0)*10)/10}
+function saunaDateTotals(d){
+ const ss=Object.values(state.days[d]?.sessions||{});
+ return ss.reduce((out,s)=>({rounds:out.rounds+loggedRounds(s).length,minutes:Math.round((out.minutes+saunaMinutes(s))*10)/10,days:(out.days||!!s.sauna)?1:0}),{rounds:0,minutes:0,days:0});
 }
+function saunaPeriodTotals(dates){
+ return dates.reduce((out,d)=>{const x=saunaDateTotals(d);return {rounds:out.rounds+x.rounds,minutes:Math.round((out.minutes+x.minutes)*10)/10,days:out.days+x.days}}, {rounds:0,minutes:0,days:0});
+}
+function saunaWeek(d){return saunaPeriodTotals(weeklyDates(d))}
+function saunaCard(d,s){
+ const rows=saunaRounds(s),w=saunaWeek(d);
+ const row=(r,i)=>{
+   const meta='data-round="'+i+'"';
+   return '<div class="sauna-round"><div class="card-title"><h3>Session '+(i+1)+'</h3>'+btn('Remove','sauna-remove','ghost',String(i))+'</div><div class="form-grid"><label class="field-wrap"><span class="field-label">Duration (minutes)</span>'+num('sauna-minutes',r.minutes,'Minutes',meta+' aria-label="Sauna session '+(i+1)+' duration"')+'</label><label class="field-wrap"><span class="field-label">Start time (optional)</span>'+input('time','sauna-start',r.start,'',meta+' aria-label="Sauna session '+(i+1)+' start time"')+'</label><label class="field-wrap"><span class="field-label">Temperature (°F, optional)</span>'+num('sauna-temperature',r.temperature,'°F',meta+' aria-label="Sauna session '+(i+1)+' temperature"')+'</label><label class="field-wrap"><span class="field-label">Cool-down (minutes, optional)</span>'+num('sauna-cooldown',r.cooldown,'Minutes',meta+' aria-label="Sauna session '+(i+1)+' cooldown"')+'</label></div></div>';
+ };
+ const details=s.sauna?'<div class="sauna-summary"><div><span class="field-label">Daily total</span><strong id="saunaTotal">'+saunaDateTotals(d).minutes+' min</strong></div><div><span class="field-label">This week · recorded</span><strong id="saunaWeekTotal">'+w.minutes+' min</strong><small id="saunaWeekRounds">'+w.rounds+' sessions logged</small></div></div>'+rows.map(row).join('')+(rows.length<50?btn('+ Add sauna session','sauna-add','ghost full section-gap'):'')+'<p class="small muted">Log actual heat exposure and cool-downs. No protocol or target is prescribed. Ask your clinician if sauna is appropriate; skip it if unwell, dizzy or dehydrated.</p>':'<p class="small muted">Check the box to enter one or more sauna sessions. '+(rows.length?'Your saved entries are retained if you check it again.':'Sauna is optional.')+'</p>';
+ return section('Sauna & recovery','<label class="routine-row sauna-toggle">'+check('sauna',s.sauna,'Sauna completed')+'<span class="description"><div>Sauna selected</div><small>Record multiple sessions and actual time spent.</small></span></label>'+details,'sauna-card');
+}
+function updateSaunaTotals(){
+ const t=$('#saunaTotal'),w=$('#saunaWeekTotal'),r=$('#saunaWeekRounds'),week=saunaWeek(selected);
+ if(t)t.textContent=saunaDateTotals(selected).minutes+' min';
+ if(w)w.textContent=week.minutes+' min';
+ if(r)r.textContent=week.rounds+' sessions logged';
+}
+
 function renderExercise(d,x,loggedOnly=false){let n=loggedOnly?(existing(d).exercises?.[x.id]?.length||0):rowCount(d,x),arr=existing(d).exercises?.[x.id]||[],finished=n>0&&setCount(d,x)===n,prev=previous(d,x.id),recommendation=loggedOnly?null:nextSuggestion(x,exerciseHistory(d,x.id));
-return '<div class="exercise '+(finished?'complete':'')+'"><div class="exercise-top">'+check('exercise',finished,'Complete '+x.name,'data-ex="'+x.id+'"')+'<div class="exercise-name"><strong>'+h(x.name)+'</strong><span class="muted">'+(loggedOnly?'Logged sets':plannedSetCount(d,x)+' × '+h(scaledTarget(d,x)))+'</span>'+(prev?'<span class="muted">Last: '+h(prev)+'</span>':'')+'</div></div>'+suggestionMarkup(x,recommendation,'Suggested working target')+'<div class="set-table">'+(x.id==='pullup'?'':'<div class="set-row set-header"><span>Set</span><span>'+h(x.unit)+'</span><span>'+h(x.weight)+'</span><span>Done</span></div>')+
+return '<div class="exercise '+(finished?'complete':'')+'"><div class="exercise-top">'+check('exercise',finished,'Complete '+x.name,'data-ex="'+x.id+'"')+'<div class="exercise-name"><strong>'+h(x.name)+'</strong><span class="muted">'+(loggedOnly?'Logged sets':plannedSetCount(d,x)+' × '+h(scaledTarget(d,x)))+'</span>'+(prev?'<span class="muted">Last: '+h(prev)+'</span>':'')+'</div></div>'+suggestionMarkup(x,recommendation,'Suggested working target')+variantMarkup(d,x,loggedOnly)+'<div class="set-table">'+(x.id==='pullup'?'':'<div class="set-row set-header"><span>Set</span><span>'+h(x.unit)+'</span><span>'+h(x.weight)+'</span><span>Done</span></div>')+
 Array.from({length:n},(_,i)=>{const r=arr[i]||{};const meta='data-ex="'+x.id+'" data-set="'+i+'"';if(x.id==='pullup')return pullupRow(r,i,meta);return '<div class="set-row"><span class="set-label">Set '+(i+1)+'</span>'+num('reps',r.reps,'—',meta+' aria-label="'+h(x.name+' set '+(i+1)+' '+x.unit)+'"')+num('weight',r.weight,'—',meta+' aria-label="'+h(x.name+' set '+(i+1)+' '+x.weight)+'"')+check('setdone',r.done,'Complete '+x.name+' set '+(i+1),meta)+'</div>'}).join('')+
 '<div class="buttons">'+''+(n>x.sets?btn('Remove last','remove-set','ghost',x.id):'')+'</div></div>'+ratingMarkup(d,x)+'</div>'}
 function mobility(d){const s=existing(d),count=MOB.filter(x=>s.mob?.[x[0]]).length;return section('Mobility & stretching <span class="tag">'+count+'/'+MOB.length+'</span>','<p class="small muted">Choose comfortable stretches from this checklist; 5–15 minutes if tolerated. Breathe normally; never push through sharp pain.</p><div class="progress-line"><div class="green" style="width:'+count/MOB.length*100+'%"></div></div>'+MOB.map(([id,n,duration,desc])=>'<label class="routine-row">'+check('mob',s.mob?.[id],'Complete '+n,'data-mob="'+id+'"')+'<span class="description"><div>'+h(n)+'</div><small>'+h(desc)+'</small></span><span class="duration">'+duration+'</span></label>').join('')+'<p class="small muted">Optional recovery only. Choose a few movements you tolerate; no need to complete the entire list.</p>')}
@@ -401,13 +477,13 @@ return '<svg class="chart" viewBox="0 0 330 160" role="img" aria-label="Weight t
 function performanceSummary(m){
   const dates=checkedSessions(m), sessions=dates.length, strength=dates.filter(d=>isStrength(type(d))).length;
   const cardio=Object.keys(state.days).filter(d=>d.startsWith(m)).reduce((n,d)=>n+(Number(existing(d).minutes)||0),0);
-  const saunaSessions=Object.keys(state.days).filter(d=>d.startsWith(m)).reduce((n,d)=>n+saunaCompleted(existing(d)),0),saunaMinutes=Object.keys(state.days).filter(d=>d.startsWith(m)).reduce((n,d)=>n+saunaTotal(existing(d)),0);
+  const heatDays=Object.keys(state.days).filter(d=>d.startsWith(m)&&saunaDateTotals(d).days).sort(),heat=saunaPeriodTotals(heatDays),saunaSessions=heat.rounds,saunaTime=heat.minutes;
   const completedSets=dates.reduce((n,d)=>n+Object.values(existing(d).exercises||{}).reduce((a,rows)=>a+rows.filter(r=>r.done).length,0),0);
   const lifts={};
   for(const d of Object.keys(state.days).sort()){
     if(!d.startsWith(m))continue;
     for(const [t,ss] of Object.entries(state.days[d].sessions||{})){
-      for(const ex of TYPES[t]?.ex||[]){
+      for(const ex of catalog(t)){
         if(['pullup','carry','plank','kneeraise'].includes(ex.id))continue;
         const list=ss.exercises?.[ex.id]||[];
         for(const r of list){
@@ -421,7 +497,7 @@ function performanceSummary(m){
   const rows=Object.values(lifts);
   const ratings=Object.keys(state.days).filter(d=>d.startsWith(m)).flatMap(d=>Object.values(existing(d).ratings||{}).filter(validRating));
   const avg=ratings.length?(ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(1)+'/5':'—';
-  return '<section class="card"><div class="card-title"><h2>Training statistics</h2><span class="tag">'+h(monthTitle(m))+'</span></div><div class="stats performance-stats">'+stat('SESSIONS',sessions,'Completed')+stat('STRENGTH',strength,'Workouts')+stat('CARDIO',Math.round(cardio),'Minutes')+'</div><div class="benchmark-row"><span>Sauna logged</span><strong>'+saunaSessions+' sessions · '+Math.round(saunaMinutes)+' min</strong></div><div class="benchmark-row"><span>Completed working sets</span><strong>'+completedSets+'</strong></div><div class="benchmark-row"><span>Average exercise difficulty · '+ratings.length+' rated</span><strong>'+avg+'</strong></div><h3 class="section-gap">Heaviest logged sets</h3><p class="small muted">For completed sets with weight and reps entered. Dumbbell loads are per hand; compare like for like.</p>'+ (rows.length?rows.map(x=>'<div class="benchmark-row"><div><strong>'+h(x.name)+'</strong><span>'+h(fmt(x.day,{month:'short',day:'numeric'}))+'</span></div><div class="right"><strong>'+h(x.weight)+' lb × '+h(x.reps)+'</strong></div></div>').join(''):'<div class="empty">Log and check off weighted sets to see your lifts here.</div>')+'</section>';
+  return '<section class="card"><div class="card-title"><h2>Training statistics</h2><span class="tag">'+h(monthTitle(m))+'</span></div><div class="stats performance-stats">'+stat('SESSIONS',sessions,'Completed')+stat('STRENGTH',strength,'Workouts')+stat('CARDIO',Math.round(cardio),'Minutes')+'</div><div class="benchmark-row"><span>Sauna logged</span><strong>'+saunaSessions+' sessions · '+saunaTime+' min</strong></div><div class="benchmark-row"><span>Sauna days</span><strong>'+heat.days+'</strong></div>'+(heatDays.length?'<details><summary>Recent sauna days</summary>'+heatDays.slice(-5).reverse().map(d=>{const t=saunaDateTotals(d);return '<button class="history-row" data-action="goto" data-value="'+d+'"><div><strong>'+h(fmt(d,{month:'short',day:'numeric'}))+'</strong><small>'+t.rounds+' sessions · '+t.minutes+' min</small></div><span class="muted">View</span></button>'}).join('')+'</details>':'')+'<div class="benchmark-row"><span>Completed working sets</span><strong>'+completedSets+'</strong></div><div class="benchmark-row"><span>Average exercise difficulty · '+ratings.length+' rated</span><strong>'+avg+'</strong></div><h3 class="section-gap">Heaviest logged sets</h3><p class="small muted">For completed sets with weight and reps entered. Dumbbell loads are per hand; barbell loads include bar and plates. Compare like for like.</p>'+ (rows.length?rows.map(x=>'<div class="benchmark-row"><div><strong>'+h(x.name)+'</strong><span>'+h(fmt(x.day,{month:'short',day:'numeric'}))+'</span></div><div class="right"><strong>'+h(x.weight)+' lb × '+h(x.reps)+'</strong></div></div>').join(''):'<div class="empty">Log and check off weighted sets to see your lifts here.</div>')+'</section>';
 }
 function progress(){
 const g=getGoal(progressMonth),current=state.metrics[selected]||{},wt=latestMetric('weight'),waist=latestMetric('waist'),pull=latestMetric('pullups'),base=Number(state.metrics[metricRecords().find(d=>state.metrics[d].weight!==''&&state.metrics[d].weight!=null)]?.weight??NaN),delta=wt&&Number.isFinite(base)?Number(wt.value)-base:null;
@@ -436,7 +512,7 @@ section('Check-in history',recent.length?'<div class="month-list">'+recent.map(d
 function program(){
 return '<div class="page-head"><div><div class="eyebrow">Strong on your terms</div><h1>YOUR PROGRAM</h1><p class="subtitle">The goal is to feel stronger, not exhausted.</p></div></div>'+
 section('Full-body rhythm','<div class="plan-list">'+[['Monday','Full body A · optional weigh-in'],['Tuesday','Cardio & stretch A · walk'],['Wednesday','Full body B'],['Thursday','Cardio & stretch B · bike'],['Friday','Full body C'],['Saturday','Rest'],['Sunday','Rest']].map(([d,n])=>'<div class="plan-row"><span>'+d+'</span><strong>'+n+'</strong></div>').join('')+'</div><p class="small muted">Seven movements per strength day (two light sets each on good days); five main movements on low-energy days. Easy cardio and stretching in between. Swap days or take extra recovery as needed.</p>')+
-section('The approach','<details open><summary>First weeks · Ease back in</summary><p>Ask your clinician what exercise and progression are appropriate before starting. Keep each session comfortable. One or two light working sets per movement are enough; rest until ready. No circuits, intervals, breath-holding or training to failure.</p></details><details><summary>When you are ready · Consistency</summary><p>The energy check-in adjusts exercise selection, working sets, rep targets and cardio time. Normal strength sessions are planned for 50–60 minutes including warm-up and cool-down. Finish earlier when needed; do not rush your rest periods.</p></details><details><summary>Optional assisted pull-ups</summary><p>Use generous assistance if comfortable and appropriate for you. Use the same band or setup for comparable logs. Band color does not have a standardized resistance. A light pulldown is a suitable substitute.</p></details>'+safetyMarkup()+'<p class="small muted">General guidance: <a href="https://www.mayoclinic.org/diseases-conditions/supraventricular-tachycardia/diagnosis-treatment/drc-20355249" target="_blank" rel="noopener">Mayo Clinic — SVT</a> · <a href="https://www.heart.org/en/health-topics/cardiac-rehab/getting-physically-active/develop-a-physical-activity-plan-for-you" target="_blank" rel="noopener">American Heart Association — Physical activity</a>.</p>')+
+section('The approach','<details open><summary>First weeks · Ease back in</summary><p>Ask your clinician what exercise and progression are appropriate before starting. Keep each session comfortable. One or two light working sets per movement are enough; rest until ready. No circuits, intervals, breath-holding or training to failure.</p></details><details><summary>When you are ready · Consistency</summary><p>The energy check-in adjusts exercise selection, working sets, rep targets and cardio time. In Steady mode, the app uses completed sets, reps, recorded load and exercise difficulty to offer new targets and alternatives. Full A can offer barbell bench press after repeated comparable, easy-rated dumbbell sessions. Barbell and dumbbell weights are never converted or combined. You choose if and when to change; the app cannot establish medical readiness. Normal strength sessions are planned for 50–60 minutes including warm-up and cool-down. Finish earlier when needed; do not rush your rest periods.</p></details><details><summary>Optional assisted pull-ups</summary><p>Use generous assistance if comfortable and appropriate for you. Use the same band or setup for comparable logs. Band color does not have a standardized resistance. A light pulldown is a suitable substitute.</p></details>'+safetyMarkup()+'<p class="small muted">General guidance: <a href="https://www.mayoclinic.org/diseases-conditions/supraventricular-tachycardia/diagnosis-treatment/drc-20355249" target="_blank" rel="noopener">Mayo Clinic — SVT</a> · <a href="https://www.heart.org/en/health-topics/cardiac-rehab/getting-physically-active/develop-a-physical-activity-plan-for-you" target="_blank" rel="noopener">American Heart Association — Physical activity</a>.</p>')+
 section('Settings',suggestionSettings()+hydrationSettings()+'<label class="routine-row"><input id="hideWeight" type="checkbox" class="check" '+(hiddenWeight()?'checked':'')+'><span class="description"><div>Keep weight off Training dashboard</div><small>Weight remains available in Stats if you choose to log it.</small></span></label><label class="field-wrap section-gap"><span class="field-label">Program start date</span><input type="date" id="startDate" value="'+state.start+'"></label><p class="small muted">Saved historical workouts retain their type.</p>'+btn('Save start date','save-start','primary'))+
 section('Your data & backups','<p class="small muted">All entries live on this device. They do not sync between devices and can be lost if browser data is cleared. Export regular backups; never publish your backups or logs.</p><div class="buttons">'+btn('Export backup','export-json','primary')+btn('Import backup','import-json')+btn('Export CSV','export-csv')+'</div><p class="small muted">On iPhone: open the published app in Safari, use Share, then Add to Home Screen. Keep using the same installed app and browser.</p>');
 }
@@ -476,14 +552,19 @@ else if(a==='water-prev'||a==='water-next'||a==='water-today'||a==='water-goto')
 else if(a==='water-add'||a==='water-custom'){const n=Number(a==='water-add'?v:$('#waterCustom').value);if(!logWater(waterDate,n)){toast('Enter a positive amount already consumed.');return}save(false);render();toast(n+' fl oz recorded.')}
 else if(a==='water-undo'||a==='water-remove'){const entries=state.hydration?.[waterDate];const i=a==='water-undo'?(entries?.length??0)-1:Number(v);if(Array.isArray(entries)&&Number.isInteger(i)&&i>=0&&i<entries.length){entries.splice(i,1);if(!entries.length)delete state.hydration[waterDate];save(false);render();toast('Entry removed.')}}
 else if(a==='save-water-target'){const n=Number($('#waterTarget').value);if(!Number.isFinite(n)||n<=0||n>128){toast('Choose a target from 1–128 fl oz.');return}(state.settings??={}).waterTarget=n;save(false);render();toast('Water target saved.')}
-else if(a==='sauna-add'){const s=session(selected,type(selected),true);s.sauna=true;s.saunaRounds=saunaRounds(s);if(s.saunaRounds.length<50)s.saunaRounds.push({time:'',minutes:''});save(false);render()}
-else if(a==='sauna-remove'){const s=session(selected,type(selected),true);const i=Number(v),rows=saunaRounds(s);if(!Number.isInteger(i)||i<0||i>=rows.length)return;if((rows[i].time||finiteEntry(rows[i].minutes))&&!confirm('Remove this logged sauna session?'))return;rows.splice(i,1);s.saunaRounds=rows;s.sauna=rows.length>0;save(false);render()}
+else if(a==='sauna-add'){const s=session(selected,type(selected),true);s.sauna=true;s.saunaRounds=saunaRounds(s);if(s.saunaRounds.length<50)s.saunaRounds.push({start:'',minutes:''});save(false);render()}
+else if(a==='sauna-remove'){const s=session(selected,type(selected),true);const i=Number(v),rows=saunaRounds(s);if(!Number.isInteger(i)||i<0||i>=rows.length)return;if(Object.values(rows[i]).some(x=>x!==''&&x!=null)&&!confirm('Remove this logged sauna session?'))return;rows.splice(i,1);s.saunaRounds=rows;save(false);render()}
 else if(a==='toggle-rest'){const s=session(selected,type(selected),true);s.skipped=!s.skipped;s.complete=false;save(false);render();toast(s.skipped?'Rest day recorded.':'Rest day reopened.')}
 else if(a==='toggle-complete'){const s=session(selected,type(selected),true);s.complete=!s.complete;if(s.complete)s.skipped=false;save(false);render();toast(s.complete?'Session marked complete.':'Session reopened.')}
 else if(a==='set-intensity'){if(!Object.hasOwn(MODES,v))return;(state.settings??={}).intensity=v;save(false);render();toast('Progression mode: '+MODES[v].label)}
-else if(a==='rate-exercise'){const [id,raw]=v.split(':');const rating=Number(raw);if(!TYPES[type(selected)].ex?.some(x=>x.id===id)||!validRating(rating))return;const ss=session(selected,type(selected),true);ss.ratings??={};if(ss.ratings[id]===rating)delete ss.ratings[id];else ss.ratings[id]=rating;save(false);render()}
+else if(a==='choose-variant'){
+ const [current,target]=v.split(':'),x=catalog(type(selected)).find(x=>x.id===current),base=x&&slotFor(type(selected),current),opt=x&&offeredVariant(selected,x);
+ if(!base||!opt||opt.target.id!==target||chosenExercise(selected,base).id!==current)return;
+ const ss=session(selected,type(selected),true);(ss.exerciseChoices??={})[base.id]=target;save(false);render();toast('Exercise updated for this session.');
+}
+else if(a==='rate-exercise'){const [id,raw]=v.split(':');const rating=Number(raw);if(!catalog(type(selected)).some(x=>x.id===id)||!validRating(rating))return;const ss=session(selected,type(selected),true);ss.ratings??={};if(ss.ratings[id]===rating)delete ss.ratings[id];else ss.ratings[id]=rating;save(false);render()}
 else if(a==='reset-type'){if(state.days[selected])state.days[selected].override=planned(selected);save(false);render()}
-else if(a==='add-set'||a==='remove-set'){const ex=TYPES[type(selected)].ex?.find(x=>x.id===v);if(!ex)return;const n=rowCount(selected,ex);if(a==='add-set'&&n<3&&readiness(selected)==='good')setEntry(selected,v,n);else if(a==='remove-set'){const row=existing(selected).exercises?.[v];if(row?.length&&(!row.at(-1)||!Object.values(row.at(-1)).some(x=>x!==''&&x!==false&&x!=null)||confirm('Remove the last logged set?'))){row.pop();}}save(false);render()}
+else if(a==='add-set'||a==='remove-set'){const ex=catalog(type(selected)).find(x=>x.id===v);if(!ex)return;const n=rowCount(selected,ex);if(a==='add-set'&&n<3&&readiness(selected)==='good')setEntry(selected,v,n);else if(a==='remove-set'){const row=existing(selected).exercises?.[v];if(row?.length&&(!row.at(-1)||!Object.values(row.at(-1)).some(x=>x!==''&&x!==false&&x!=null)||confirm('Remove the last logged set?'))){row.pop();}}save(false);render()}
 else if(a==='cal-prev'||a==='cal-next'||a==='cal-now'){calMonth=a==='cal-now'?month(today()):moveMonth(calMonth,a==='cal-prev'?-1:1);render()}
 else if(a==='goal-prev'||a==='goal-next'){progressMonth=moveMonth(progressMonth,a==='goal-prev'?-1:1);render()}
 else if(a==='save-goals'){save(false);render();toast('Benchmarks saved.')}
@@ -499,7 +580,11 @@ const el=ev.target,f=el.dataset.field;if(!f||el.type==='checkbox'||f==='pull-met
 if(el.type==='number'&&el.value!==''&&(!Number.isFinite(+el.value)||+el.value<0||f==='rpe'&&+el.value>10)){return}
 const value=el.type==='number'?(el.value===''?'':Number(el.value)):el.value;
 if(f==='nutrition-creatine'||f==='nutrition-protein'){const d=el.dataset.date;if(!validDate(d))return;(state.nutrition??={})[d]??={};state.nutrition[d][f.slice(10)]=value;save(false);return}
-if(f==='sauna-duration'||f==='sauna-time'){const s=session(selected,type(selected),true),rows=saunaRounds(s),i=Number(el.dataset.round);if(!Number.isInteger(i)||i<0||i>=rows.length)return;if(f==='sauna-time'&&value&&!/^\d{2}:\d{2}$/.test(value))return;rows[i][f==='sauna-time'?'time':'minutes']=value;s.sauna=true;s.saunaRounds=rows;save(false);const total=$('#saunaTotal');if(total)total.textContent=(Math.round(saunaTotal(s)*10)/10)+' min';return}
+if(['sauna-minutes','sauna-start','sauna-temperature','sauna-cooldown'].includes(f)){
+ const ss=session(selected,type(selected),true),rows=saunaRounds(ss),i=Number(el.dataset.round);if(!Number.isInteger(i)||i<0||i>=rows.length)return;
+ if(f==='sauna-start'&&value!==''&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))return;
+ rows[i][f.slice(6)]=value;ss.saunaRounds=rows;save(false);updateSaunaTotals();return;
+}
 if(f==='pull-bandnote'){setEntry(selected,'pullup',+el.dataset.set).bandNote=value;save(false)}
 else if(f==='reps'||f==='weight'){setEntry(selected,el.dataset.ex,+el.dataset.set)[f]=value;save(false)}
 else if(f.startsWith('metric-')){(state.metrics[selected]??={})[f.slice(7)]=value;save(false)}
@@ -523,27 +608,26 @@ if(f==='pull-method'||f==='pull-band'){
 }
 if(el.id==='checkinDate'){if(validDate(el.value)){selected=el.value;render()}return}
 if(el.id==='workoutType'){if(Object.hasOwn(TYPES,el.value)){(state.days[selected]??={sessions:{}}).override=el.value;save(false);render()}return}
-if((f==='reps'||f==='weight')&&el.type==='number'){const ss=existing(selected);if(validRating(ss.ratings?.[el.dataset.ex])){const ex=TYPES[type(selected)].ex?.find(x=>x.id===el.dataset.ex);if(ex){const panel=el.closest('.exercise');const existingRatings=panel?.querySelector('.rating-panel');if(existingRatings){let ending=existingRatings.nextElementSibling;if(ending?.classList.contains('coach-tip')||ending?.classList.contains('coach-unavailable'))ending.remove();const hist=exerciseHistory(selected,ex.id,true);const rec=hist[0]?.date===selected?nextSuggestion(ex,hist):null;existingRatings.insertAdjacentHTML('afterend',rec?suggestionMarkup(ex,rec,'Next-session suggestion'):'<div class="small muted coach-unavailable">'+'Suggestions require completed logged sets and a difficulty rating.'+'</div>');}}}return}
+if((f==='reps'||f==='weight')&&el.type==='number'){const ss=existing(selected);if(validRating(ss.ratings?.[el.dataset.ex])){const ex=catalog(type(selected)).find(x=>x.id===el.dataset.ex);if(ex){const panel=el.closest('.exercise');const existingRatings=panel?.querySelector('.rating-panel');if(existingRatings){let ending=existingRatings.nextElementSibling;if(ending?.classList.contains('coach-tip')||ending?.classList.contains('coach-unavailable'))ending.remove();const hist=exerciseHistory(selected,ex.id,true);const rec=hist[0]?.date===selected?nextSuggestion(ex,hist):null;existingRatings.insertAdjacentHTML('afterend',rec?suggestionMarkup(ex,rec,'Next-session suggestion'):'<div class="small muted coach-unavailable">'+'Suggestions require completed logged sets and a difficulty rating.'+'</div>');}}}return}
 if(el.type!=='checkbox'||!f)return;
-if(f==='exercise'){const ex=TYPES[type(selected)].ex?.find(x=>x.id===el.dataset.ex);if(ex)checkAll(selected,ex);return}
+if(f==='exercise'){const ex=catalog(type(selected)).find(x=>x.id===el.dataset.ex);if(ex)checkAll(selected,ex);return}
 if(f==='setdone'){setEntry(selected,el.dataset.ex,+el.dataset.set).done=el.checked;save(false);render();return}
-if(f==='sauna'){const s=session(selected,type(selected),true);const rows=saunaRounds(s);if(!el.checked&&rows.some(x=>x.time||finiteEntry(x.minutes))&&!confirm('Clear the sauna sessions logged for this day?')){render();return}
-s.sauna=el.checked;s.saunaRounds=el.checked?(rows.length?rows:[{time:'',minutes:''}]):[];delete s.saunaMinutes;save(false);render();return}
+if(f==='sauna'){const ss=session(selected,type(selected),true);ss.sauna=el.checked;if(el.checked&&!saunaRounds(ss).length)ss.saunaRounds=[{start:'',minutes:''}];save(false);render();return}
 if(f==='mob'){const s=session(selected,type(selected),true);(s.mob??={})[el.dataset.mob]=el.checked;save(false);render();return}
 
 });
 function download(name,data,mime){let u=URL.createObjectURL(new Blob([data],{type:mime})),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);toast('Export prepared.')}
 function exportCSV(){
- const header=['Date','Session','Completed','Exercise','Set','Reps/seconds','Weight or assistance (lb)','Set complete','Difficulty (1–5)','Cardio minutes','Distance mi','Avg HR','Effort','Notes','Weight lb','Waist in','Pull-ups','Push-ups','Hang seconds','Resting HR','Mobility movements completed','Session minutes','Pull-up assistance method','Band color / description','Water intake fl oz','Pants size','Pants fit','Shirt size','Shirt fit','Belt notch','Clothing notes','Readiness','Legacy symptoms (prior versions only)','Cardio activity','Sauna used','Sauna minutes','Rest day logged','Creatine g','Protein g','Sauna session number','Sauna time of day','Sauna session minutes'];
+ const header=['Date','Session','Completed','Exercise','Set','Reps/seconds','Weight or assistance (lb)','Set complete','Difficulty (1–5)','Cardio minutes','Distance mi','Avg HR','Effort','Notes','Weight lb','Waist in','Pull-ups','Push-ups','Hang seconds','Resting HR','Mobility movements completed','Session minutes','Pull-up assistance method','Band color / description','Water intake fl oz','Pants size','Pants fit','Shirt size','Shirt fit','Belt notch','Clothing notes','Readiness','Legacy symptoms (prior versions only)','Cardio activity','Sauna used','Sauna minutes','Rest day logged','Creatine g','Protein g','Sauna session number','Sauna time of day','Sauna session minutes','Sauna temperature °F','Sauna cooldown minutes'];
  const cells=[header],row=(columns={})=>{const r=Array(header.length).fill('');for(const [i,v] of Object.entries(columns))r[+i]=v??'';cells.push(r)};
  for(const d of Object.keys(state.days).sort()){
    for(const [t,s] of Object.entries(state.days[d].sessions||{})){
      const base={0:d,1:TYPES[t]?.name||t,2:!!s.complete};
-     row({...base,9:s.minutes,10:s.distance,11:s.hr,12:s.rpe,13:s.notes,20:Object.keys(s.mob||{}).filter(k=>s.mob[k]).map(k=>MOB.find(x=>x[0]===k)?.[1]||k).join('; '),21:s.sessionMinutes,31:s.readiness,32:s.symptoms,33:s.cardioActivity,34:s.sauna||saunaTotal(s)>0?'Yes':'',35:saunaTotal(s)||'',36:s.skipped?'Yes':''});
-     for(const [i,x] of saunaRounds(s).entries())if(x.time||finiteEntry(x.minutes))row({...base,1:'Sauna round',39:i+1,40:x.time,41:x.minutes});
+     row({...base,9:s.minutes,10:s.distance,11:s.hr,12:s.rpe,13:s.notes,20:Object.keys(s.mob||{}).filter(k=>s.mob[k]).map(k=>MOB.find(x=>x[0]===k)?.[1]||k).join('; '),21:s.sessionMinutes,31:s.readiness,32:s.symptoms,33:s.cardioActivity,34:s.sauna?'Yes':'',35:saunaMinutes(s)||'',36:s.skipped?'Yes':''});
+     for(const [i,x] of saunaRounds(s).entries())if(x.start||finiteEntry(x.minutes)||finiteEntry(x.temperature)||finiteEntry(x.cooldown))row({...base,1:'Sauna round',34:s.sauna?'Yes':'Not selected',39:i+1,40:x.start??x.time,41:x.minutes,42:x.temperature,43:x.cooldown});
      const ids=new Set([...Object.keys(s.exercises||{}),...Object.keys(s.ratings||{})]);
      for(const ex of ids){
-       const common={...base,3:(TYPES[t]?.ex||[]).find(x=>x.id===ex)?.name||ex,8:s.ratings?.[ex]};
+       const common={...base,3:catalog(t).find(x=>x.id===ex)?.name||ex,8:s.ratings?.[ex]};
        const entries=s.exercises?.[ex]||[];
        if(!entries.length)row(common);
        for(const [i,r] of entries.entries())row({...common,4:i+1,5:r.reps,6:r.weight,7:!!r.done,22:ex==='pullup'?pullLabel(r):'',23:ex==='pullup'&&pullMethod(r)==='band'?bandLabel(r):''});
@@ -559,7 +643,7 @@ function exportCSV(){
  const safe=x=>{let s=String(x??'');if(/^[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
  download('REIGN-log-'+today()+'.csv',cells.map(r=>r.map(safe).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
-function validBackup(p){if(!p||p.app!=='reign'||p.version!==1||!validDate(p.start)||!plain(p.days)||!plain(p.metrics)||!plain(p.goals)||p.settings!==undefined&&(!plain(p.settings)||p.settings.intensity!==undefined&&!Object.hasOwn(MODES,p.settings.intensity)||p.settings.hideWeight!==undefined&&typeof p.settings.hideWeight!=='boolean'||p.settings.waterTarget!==undefined&&(!finiteEntry(p.settings.waterTarget)||Number(p.settings.waterTarget)<=0||Number(p.settings.waterTarget)>128)))return false;if(p.nutrition!==undefined&&(!plain(p.nutrition)||Object.entries(p.nutrition).some(([d,n])=>!validDate(d)||!plain(n)||Object.entries(n).some(([k,v])=>!['creatine','protein'].includes(k)||v!==''&&!finiteEntry(v)))))return false;if(p.hydration!==undefined&&(!plain(p.hydration)||Object.entries(p.hydration).some(([d,rows])=>!validDate(d)||!Array.isArray(rows)||rows.some(x=>!plain(x)||!finiteEntry(x.oz)||Number(x.oz)<=0||Number(x.oz)>256||typeof x.at!=='string'||!Number.isFinite(Date.parse(x.at))))))return false;if(p.clothing!==undefined&&(!plain(p.clothing)||Object.entries(p.clothing).some(([m,r])=>!plain(r)||!validDate(r.date)||month(r.date)!==m||Object.values(r).some(v=>typeof v!=='string'))))return false;for(const [d,b] of Object.entries(p.days)){if(!validDate(d)||!plain(b)||!plain(b.sessions)||b.override&&!Object.hasOwn(TYPES,b.override))return false;for(const [t,s] of Object.entries(b.sessions)){if(!Object.hasOwn(TYPES,t)||!plain(s)||s.saunaRounds!==undefined&&(!Array.isArray(s.saunaRounds)||s.saunaRounds.length>50||s.saunaRounds.some(x=>!plain(x)||typeof x.time!=='string'||x.time!==''&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)||x.minutes!==''&&!finiteEntry(x.minutes)))||s.exercises&&!plain(s.exercises)||s.mob&&!plain(s.mob)||s.ratings!==undefined&&(!plain(s.ratings)||Object.entries(s.ratings).some(([id,r])=>!TYPES[t].ex?.some(x=>x.id===id)||!validRating(r))))return false;for(const rows of Object.values(s.exercises||{}))if(!Array.isArray(rows)||rows.length>3||rows.some(r=>!plain(r)||r.assistMethod!==undefined&&!Object.hasOwn(PULL_METHODS,r.assistMethod)||r.band!==undefined&&r.band!==''&&!Object.hasOwn(BANDS,r.band)||r.bandNote!==undefined&&typeof r.bandNote!=='string'))return false}}for(const [d,m] of Object.entries(p.metrics)){if(!validDate(d)||!plain(m)||Object.values(m).some(v=>typeof v!=='number'&&typeof v!=='string'))return false}for(const [m,g] of Object.entries(p.goals)){if(!/^\d{4}-\d{2}$/.test(m)||!plain(g)||Object.values(g).some(v=>typeof v!=='number'&&typeof v!=='string'))return false}return true}
+function validBackup(p){if(!p||p.app!=='reign'||p.version!==1||!validDate(p.start)||!plain(p.days)||!plain(p.metrics)||!plain(p.goals)||p.settings!==undefined&&(!plain(p.settings)||p.settings.intensity!==undefined&&!Object.hasOwn(MODES,p.settings.intensity)||p.settings.hideWeight!==undefined&&typeof p.settings.hideWeight!=='boolean'||p.settings.waterTarget!==undefined&&(!finiteEntry(p.settings.waterTarget)||Number(p.settings.waterTarget)<=0||Number(p.settings.waterTarget)>128)))return false;if(p.nutrition!==undefined&&(!plain(p.nutrition)||Object.entries(p.nutrition).some(([d,n])=>!validDate(d)||!plain(n)||Object.entries(n).some(([k,v])=>!['creatine','protein'].includes(k)||v!==''&&!finiteEntry(v)))))return false;if(p.hydration!==undefined&&(!plain(p.hydration)||Object.entries(p.hydration).some(([d,rows])=>!validDate(d)||!Array.isArray(rows)||rows.some(x=>!plain(x)||!finiteEntry(x.oz)||Number(x.oz)<=0||Number(x.oz)>256||typeof x.at!=='string'||!Number.isFinite(Date.parse(x.at))))))return false;if(p.clothing!==undefined&&(!plain(p.clothing)||Object.entries(p.clothing).some(([m,r])=>!plain(r)||!validDate(r.date)||month(r.date)!==m||Object.values(r).some(v=>typeof v!=='string'))))return false;for(const [d,b] of Object.entries(p.days)){if(!validDate(d)||!plain(b)||!plain(b.sessions)||b.override&&!Object.hasOwn(TYPES,b.override))return false;for(const [t,s] of Object.entries(b.sessions)){if(!Object.hasOwn(TYPES,t)||!plain(s)||s.saunaRounds!==undefined&&(!Array.isArray(s.saunaRounds)||s.saunaRounds.length>50||s.saunaRounds.some(x=>!plain(x)||(x.start??x.time??'')!==''&&(typeof (x.start??x.time)!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.start??x.time))||['minutes','temperature','cooldown'].some(k=>x[k]!==undefined&&x[k]!==''&&!finiteEntry(x[k]))))||s.exerciseChoices!==undefined&&(!plain(s.exerciseChoices)||Object.entries(s.exerciseChoices).some(([id,v])=>!TYPES[t]?.ex?.some(x=>x.id===id)||![id,...(VARIANTS[id]||[]).map(x=>x.id)].includes(v)))||s.exercises&&!plain(s.exercises)||s.mob&&!plain(s.mob)||s.ratings!==undefined&&(!plain(s.ratings)||Object.entries(s.ratings).some(([id,r])=>!catalog(t).some(x=>x.id===id)||!validRating(r))))return false;for(const rows of Object.values(s.exercises||{}))if(!Array.isArray(rows)||rows.length>3||rows.some(r=>!plain(r)||r.assistMethod!==undefined&&!Object.hasOwn(PULL_METHODS,r.assistMethod)||r.band!==undefined&&r.band!==''&&!Object.hasOwn(BANDS,r.band)||r.bandNote!==undefined&&typeof r.bandNote!=='string'))return false}}for(const [d,m] of Object.entries(p.metrics)){if(!validDate(d)||!plain(m)||Object.values(m).some(v=>typeof v!=='number'&&typeof v!=='string'))return false}for(const [m,g] of Object.entries(p.goals)){if(!/^\d{4}-\d{2}$/.test(m)||!plain(g)||Object.values(g).some(v=>typeof v!=='number'&&typeof v!=='string'))return false}return true}
 function plain(x){return !!x&&typeof x==='object'&&!Array.isArray(x)}
 $('#importFile').addEventListener('change',async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;try{const p=JSON.parse(await f.text());if(!validBackup(p))throw Error('Invalid backup');if(!confirm('Replace this device’s current training log with this backup? Export your current data first if needed.'))return;state=migrateV2(p);save(false);render();toast('Backup restored.')}catch{toast('Could not import: choose a valid REIGN backup.')}});
 render();

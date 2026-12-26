@@ -1,4 +1,4 @@
-# REIGN · Version 3
+# REIGN · Version 4
 
 Personal strength and wellness journal with a midnight-blue and champagne-gold theme. The banner and home-screen icons use the same navy-and-gold silhouette inspired by the supplied workout photo, with the REIGN wordmark.
 
@@ -7,10 +7,10 @@ Personal strength and wellness journal with a midnight-blue and champagne-gold t
 1. Before updating, open REIGN on the same device you have used for logging and export a JSON backup in Program.
 2. Extract this ZIP; upload the **contents** of the REIGN folder to the root of the existing REIGN repository, replacing the old files. Include `.nojekyll`. Do not upload the ZIP or backups to GitHub.
 3. Leave the existing GitHub Pages publishing settings and URL unchanged.
-4. After GitHub Pages finishes deploying, refresh/reopen REIGN online. The cache version has changed to v3. Saved records use the same local-storage key as before. If necessary, close and reopen the app while connected to the internet.
+4. After GitHub Pages finishes deploying, refresh/reopen REIGN online. The cache version has changed to v4. Saved records use the same local-storage key as before. If necessary, close and reopen the app while connected to the internet.
 5. On iPhone, use Safari → Share → Add to Home Screen for standalone installation.
 
-The new rotation applies to unlogged dates. Saved historical workouts retain their workout types and records. Existing sauna-minute entries (if any) become the first sauna session. Backups from version 1 remain compatible.
+The new rotation applies to unlogged dates. Saved historical workouts retain their workout types and records. Existing sauna-minute entries (if any) become the first sauna session. Backups from earlier versions remain compatible; old sauna start times are migrated without dropping logged sessions. Existing users are switched once to the visible-weight dashboard and Steady mode; both can still be adjusted under Program.
 
 **Photo privacy:** GitHub Pages is generally public. The bundled stylized artwork can be viewed by anyone who can access the published files. Obtain Lauren's permission before publishing it, including the matching icons. You can replace `hero.jpg` with a public-safe image while keeping the same filename. The app doesn't send logs to a server, but local storage is not encrypted or password protected.
 
@@ -42,12 +42,12 @@ General sources:
 
 ## Logging
 
-- Exercise sets, reps, actual loads and 1–5 difficulty. Foundation mode holds or reduces targets; Steady mode can suggest one additional rep after two comparable easy, completed easy sessions. Daily readiness takes priority. No automatic load increases.
+- Exercise sets, reps, actual loads and 1–5 difficulty. Foundation mode holds or reduces targets; Steady is now the default and offers an additional rep or an optional smallest available weight increase after two comparable completed easy-rated sessions. Daily readiness takes priority. No automatic load increases. Full A can offer barbell bench press after two completed same-load, top-of-range, easy-rated dumbbell bench sessions on good days. Supported alternatives can be offered after a challenging exercise. Changes require acceptance before logging and use independent exercise IDs. Log total bar plus plates for barbell, per-hand weight for dumbbells.
 - Optional assisted pull-ups distinguish strict, band and machine assistance. Band colors are not standardized.
 - Cardio activity, actual duration, distance, stretching, heart rate if recorded, and notes.
-- Optional sauna log: check Sauna used, enter the actual duration in minutes and optional time of day for each round, and add/remove rounds. Total minutes are calculated automatically. No heat exposure schedule is prescribed; do not use sauna while symptomatic, dizzy, dehydrated or unwell. Ask your clinician whether heat exposure is appropriate.
+- Optional sauna log matches CONQUER: check Sauna selected, enter duration, optional start time, temperature in °F, and cooldown minutes per round. Add/remove rounds; daily and weekly totals plus monthly stats are calculated automatically. Unchecking retains the entered rounds, which do not count until selected again. No heat exposure schedule is prescribed; do not use sauna while symptomatic, dizzy, dehydrated or unwell. Ask your clinician whether heat exposure is appropriate.
 - Daily creatine and protein amounts in grams, editable in Training and Hydration. Fields track actual daily totals, not suggested doses or nutrition requirements.
-- Monday weigh-ins (optional), monthly clothing fitment, Stats, adjustable water reference and entry history. The 128 fl oz hydration display is an adjustable tracking reference, not a required amount.
+- Monday weigh-ins (optional, latest weight visible by default), monthly clothing fitment, Stats, adjustable water reference and entry history. The 128 fl oz hydration display is an adjustable tracking reference, not a required amount.
 - Local JSON backups and CSV export include readiness, cardio, sauna rounds, creatine and protein. Historical symptom entries are preserved for old backups/exports, but neither the readiness survey nor session checkout asks about symptoms.
 
 REIGN stores data locally in this device's browser, independently of CONQUER. Keep the same browser and installation URL, and export regular backups before changing devices, resetting site data, or modifying the app.
