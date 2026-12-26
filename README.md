@@ -1,13 +1,13 @@
-# REIGN · Version 4
+# REIGN · Version 5
 
-Personal strength and wellness journal with a midnight-blue and champagne-gold theme. The banner and home-screen icons use the same navy-and-gold silhouette inspired by the supplied workout photo, with the REIGN wordmark.
+Personal strength and wellness journal with a midnight-blue and polished metallic-gold theme. The banner and home-screen icons use the same navy-and-metallic-gold silhouette inspired by the supplied workout photo, with the REIGN wordmark.
 
 ## Update your existing GitHub Pages installation
 
 1. Before updating, open REIGN on the same device you have used for logging and export a JSON backup in Program.
 2. Extract this ZIP; upload the **contents** of the REIGN folder to the root of the existing REIGN repository, replacing the old files. Include `.nojekyll`. Do not upload the ZIP or backups to GitHub.
 3. Leave the existing GitHub Pages publishing settings and URL unchanged.
-4. After GitHub Pages finishes deploying, refresh/reopen REIGN online. The cache version has changed to v4. Saved records use the same local-storage key as before. If necessary, close and reopen the app while connected to the internet.
+4. After GitHub Pages finishes deploying, refresh/reopen REIGN online. The cache version has changed to v5. Saved records use the same local-storage key as before. If necessary, close and reopen the app while connected to the internet.
 5. On iPhone, use Safari → Share → Add to Home Screen for standalone installation.
 
 The new rotation applies to unlogged dates. Saved historical workouts retain their workout types and records. Existing sauna-minute entries (if any) become the first sauna session. Backups from earlier versions remain compatible; old sauna start times are migrated without dropping logged sessions. Existing users are switched once to the visible-weight dashboard and Steady mode; both can still be adjusted under Program.
@@ -39,6 +39,10 @@ General sources:
 - Mayo Clinic https://www.mayoclinic.org/diseases-conditions/supraventricular-tachycardia/diagnosis-treatment/drc-20355249
 - American Heart Association https://www.heart.org/en/health-topics/cardiac-rehab/getting-physically-active/develop-a-physical-activity-plan-for-you
 - Mayo Clinic on dehydration https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-qa-how-does-dehydration-affect-the-heart/
+
+## Exercise examples
+
+Tap the small ↗ icon beside any strength exercise, offered substitution, cardio routine or mobility movement. Some exercise names offer multiple direct examples; choose the relevant variation. They open in a separate browser tab and require an internet connection. These are external technique references, not individualized loads, rep targets, intensity prescriptions or medical guidance.
 
 ## Logging
 

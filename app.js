@@ -254,7 +254,7 @@ function variantMarkup(d,x,loggedOnly){
   if(x.id==='chest'&&!existing(d).complete&&!hasExerciseLog(existing(d),x.id)&&readiness(d)==='good'&&mode()==='medium')return '<p class="small muted variant-note">Barbell bench press can be offered after two comparable completed, easy-rated sessions at the top of the rep range.</p>';
   return '';
  }
- return '<div class="variant-card"><div class="profile-line"><strong>'+h(opt.target.name)+'</strong><span class="tag">Exercise option</span></div><p class="small muted">'+h(opt.reason)+'</p>'+btn('Use this exercise','choose-variant','ghost full',x.id+':'+opt.target.id)+'</div>';
+ return '<div class="variant-card"><div class="profile-line"><div class="exercise-heading"><strong>'+h(opt.target.name)+'</strong>'+exerciseReference(opt.target.id,opt.target.name)+'</div><span class="tag">Exercise option</span></div><p class="small muted">'+h(opt.reason)+'</p>'+btn('Use this exercise','choose-variant','ghost full',x.id+':'+opt.target.id)+'</div>';
 }
 function suggestionMarkup(ex,rec,heading){
   if(!rec||!readiness(selected)||readiness(selected)==='rest')return '';
@@ -392,6 +392,271 @@ function hydrationSettings(){
  return '<div class="settings-row"><h3>Daily hydration target</h3><p class="small muted">The one-gallon meter matches Conquer for tracking. Set your own clinician-appropriate amount; a gallon is not a recommendation or quota.</p><div class="weigh-form"><label class="field-wrap"><span class="field-label">Target (fl oz)</span><input type="number" id="waterTarget" min="1" max="128" step="1" inputmode="decimal" value="'+waterTarget()+'"></label>'+btn('Save target','save-water-target','primary')+'</div></div>';
 }
 
+// Conquer-style exercise examples. External guides are references for technique only.
+const EXAMPLES={
+ "squat": [
+  [
+   "Sit-to-stand",
+   "https://www.southtees.nhs.uk/resources/sit-to-stand-from-chair-combined/"
+  ],
+  [
+   "Goblet squat",
+   "https://www.muscleandstrength.com/exercises/dumbbell-goblet-squat"
+  ]
+ ],
+ "chest": [
+  [
+   "Dumbbell bench press",
+   "https://www.muscleandstrength.com/exercises/dumbbell-bench-press.html"
+  ]
+ ],
+ "pulldown": [
+  [
+   "Lat pulldown",
+   "https://cdn.muscleandstrength.com/exercises/wide-grip-pull-down"
+  ]
+ ],
+ "hinge": [
+  [
+   "Dumbbell Romanian deadlift (NASM)",
+   "https://www.youtube.com/watch?v=V8Hdl1FiNt4"
+  ]
+ ],
+ "calfraise": [
+  [
+   "Supported standing heel raise",
+   "https://www.nth.nhs.uk/resources/standing-exercises/"
+  ]
+ ],
+ "triceps": [
+  [
+   "Cable pushdown with rope",
+   "https://www.fittr.com/exercise-video/cable-pushdown-with-rope-attachment-2/"
+  ]
+ ],
+ "deadbug": [
+  [
+   "Dead bug",
+   "https://us.physitrack.com/home-exercise-video/dead-bug"
+  ]
+ ],
+ "legpress": [
+  [
+   "Leg press",
+   "https://www.muscleandstrength.com/exercises/45-degree-leg-press.html"
+  ],
+  [
+   "Supported squat",
+   "https://www.thepelvicpt.com/videos/standing-supported-squats"
+  ]
+ ],
+ "incline": [
+  [
+   "Incline dumbbell bench press",
+   "https://www.muscleandstrength.com/exercises/incline-dumbbell-bench-press.html"
+  ]
+ ],
+ "row": [
+  [
+   "Seated cable row",
+   "https://cdn.muscleandstrength.com/exercises/seated-row.html"
+  ]
+ ],
+ "bridge": [
+  [
+   "Glute bridge on floor",
+   "https://us.physitrack.com/home-exercise-video/glute-bridge-on-floor"
+  ]
+ ],
+ "lateral": [
+  [
+   "Dumbbell lateral raise",
+   "https://www.muscleandstrength.com/exercises/dumbbell-lateral-raise.html"
+  ]
+ ],
+ "bicep": [
+  [
+   "Standing dumbbell curl",
+   "https://www.muscleandstrength.com/exercises/standing-dumbbell-curl.html"
+  ]
+ ],
+ "birddog": [
+  [
+   "Bird dog",
+   "https://www.acefitness.org/resources/everyone/exercise-library/14/bird-dog/"
+  ]
+ ],
+ "pullup": [
+  [
+   "Band-assisted pull-up",
+   "https://www.youtube.com/watch?v=B_VkNQS5YLs"
+  ],
+  [
+   "Machine-assisted pull-up",
+   "https://www.youtube.com/watch?v=BOqrRMjxkj8"
+  ]
+ ],
+ "stepup": [
+  [
+   "Step-up (Mayo Clinic)",
+   "https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/step-up/vid-20084661"
+  ]
+ ],
+ "shoulder": [
+  [
+   "Seated dumbbell shoulder press",
+   "https://cdn.muscleandstrength.com/exercises/seated-dumbbell-press.html"
+  ]
+ ],
+ "supportedrow": [
+  [
+   "Chest-supported dumbbell row",
+   "https://www.muscleandstrength.com/node/48713"
+  ]
+ ],
+ "legcurl": [
+  [
+   "Seated leg curl",
+   "https://www.muscleandstrength.com/exercises/seated-leg-curl"
+  ],
+  [
+   "Lying leg curl",
+   "https://www.muscleandstrength.com/exercises/leg-curl.html"
+  ]
+ ],
+ "chestmachine": [
+  [
+   "Machine chest press (Mayo Clinic)",
+   "https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/chest-press/vid-20084687"
+  ]
+ ],
+ "hammer": [
+  [
+   "Standing hammer curl",
+   "https://www.muscleandstrength.com/exercises/standing-hammer-curl.html"
+  ]
+ ],
+ "corepress": [
+  [
+   "Standing cable Pallof press",
+   "https://www.muscleandstrength.com/exercises/pallof-press"
+  ]
+ ],
+ "barbellbench": [
+  [
+   "Barbell bench press",
+   "https://www.muscleandstrength.com/exercises/barbell-bench-press.html"
+  ]
+ ],
+ "chestmachineA": [
+  [
+   "Machine chest press (Mayo Clinic)",
+   "https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/chest-press/vid-20084687"
+  ]
+ ],
+ "inclinemachine": [
+  [
+   "Incline machine bench press",
+   "https://www.muscleandstrength.com/exercises/hammer-strength-incline-bench-press"
+  ]
+ ],
+ "supportedmachineB": [
+  [
+   "Seated machine row with chest support",
+   "https://na.physitrack.com/home-exercise-video/seated-row---version-1"
+  ]
+ ],
+ "shouldermachine": [
+  [
+   "Machine shoulder press",
+   "https://cdn.muscleandstrength.com/exercises/machine-shoulder-press"
+  ]
+ ],
+ "legpressC": [
+  [
+   "Leg press",
+   "https://www.muscleandstrength.com/exercises/45-degree-leg-press.html"
+  ]
+ ],
+ "catcow": [
+  [
+   "Cat–cow stretch",
+   "https://health.clevelandclinic.org/cat-cow-stretch"
+  ]
+ ],
+ "openbook": [
+  [
+   "Open-book rotation",
+   "https://www.youtube.com/watch?v=OW6YHlxY6JI"
+  ]
+ ],
+ "hipflexor": [
+  [
+   "Half-kneeling hip flexor stretch",
+   "https://www.southtees.nhs.uk/resources/hip-stretch-in-half-kneeling/"
+  ]
+ ],
+ "hamstring": [
+  [
+   "Supine hamstring stretch",
+   "https://johnshopkinsbmcib.staywellsolutionsonline.com/Library/Encyclopedia/3%2C90608"
+  ]
+ ],
+ "calf": [
+  [
+   "Wall calf stretch",
+   "https://ruh.nhs.uk/patients/services/physiotherapy/documents/PHY054_Plantar_heel_pain.pdf#page=5"
+  ]
+ ],
+ "pec": [
+  [
+   "Doorway chest stretch",
+   "https://healthlibrary.overlakehospital.org/orthopedics/management/doorway-pectoral-stretch-flexibility"
+  ]
+ ],
+ "ankle": [
+  [
+   "Knee-to-wall ankle rocks",
+   "https://us.physitrack.com/home-exercise-video/knee-to-wall---ankle-dorsiflexion"
+  ]
+ ],
+ "glute": [
+  [
+   "Supine figure-four stretch",
+   "https://us.physitrack.com/home-exercise-video/supine-figure-4-stretch"
+  ]
+ ],
+ "bike": [
+  [
+   "Peloton cycling form and setup",
+   "https://www.onepeloton.com/en-CA/blog/correct-cycling-form"
+  ]
+ ],
+ "walk": [
+  [
+   "Treadmill walking guide",
+   "https://www.onepeloton.com/blog/treadmill-workouts-for-beginners"
+  ]
+ ],
+ "cardio": [
+  [
+   "Treadmill walking guide",
+   "https://www.onepeloton.com/blog/treadmill-workouts-for-beginners"
+  ],
+  [
+   "Peloton cycling form and setup",
+   "https://www.onepeloton.com/en-CA/blog/correct-cycling-form"
+  ]
+ ]
+};
+function exerciseReference(id,name){
+ const refs=EXAMPLES[id];if(!refs?.length)return '';
+ const label='Exercise example: '+name;
+ const link=(r,iconOnly=false)=>'<a class="'+(iconOnly?'exercise-link':'example-option')+'" href="'+h(r[1])+'" target="_blank" rel="noopener noreferrer" aria-label="'+h('View '+r[0]+' example (opens a new tab)')+'" title="'+h('View '+r[0]+' example')+'">'+(iconOnly?'↗':h(r[0])+' <span aria-hidden="true">↗</span>')+'</a>';
+ if(refs.length===1)return link(refs[0],true);
+ return '<details class="exercise-reference"><summary class="exercise-link" aria-label="'+h(label)+'" title="'+h(label)+'">↗</summary><div class="example-options">'+refs.map(r=>link(r)).join('')+'</div></details>';
+}
+
 function nav(t){tab=t;render();window.scrollTo({top:0,behavior:'instant'})}
 function selectDate(d){if(!validDate(d))return;selected=d;calMonth=month(d);nav('training')}
 const btn=(label,act,cls='',val='')=>'<button class="btn '+cls+'" data-action="'+act+'"'+(val?' data-value="'+h(val)+'"':'')+'>'+label+'</button>';
@@ -410,11 +675,11 @@ const inStart=diff(d,state.start)>=0;const weekLabel=inStart?'WEEK '+(weekN(d)+1
 return '<div class="page-head"><div><div class="eyebrow">'+weekLabel+' · '+h(phase(d))+'</div><h1>YOUR TRAINING</h1><p class="subtitle">'+h(fmt(d,{weekday:'long',month:'long',day:'numeric',year:'numeric'}))+'</p></div>'+datebar()+'</div>'+
 '<div class="stats">'+stat('FULL BODY',done+'/3','This week')+stat('WATER',h(waterTotal(d))+' oz','Selected day')+stat('BODY WEIGHT',hiddenWeight()?'Private':weight?h(weight.value)+' lb':'—',hiddenWeight()?'View in Stats':'Optional check-in')+'</div>'+
 weekStrip()+weighInCard(d)+(t!=='rest'?readinessCard(d):'')+
-'<section class="card"><div class="work-head"><div><div class="eyebrow">'+h(isStrength(t)?'Strength':isCardio(t)?'Cardio & mobility':'Recovery')+'</div><h2>'+h(p.name)+'</h2><p class="subtitle">'+h(p.desc)+(t!=='rest'?' · '+h(sessionTime(d,t)):'')+'</p></div><select id="workoutType" aria-label="Change workout for selected date">'+Object.entries(TYPES).map(([k,v])=>'<option value="'+k+'" '+(k===t?'selected':'')+'>'+h(v.name)+'</option>').join('')+'</select></div>'+
+'<section class="card"><div class="work-head"><div><div class="eyebrow">'+h(isStrength(t)?'Strength':isCardio(t)?'Cardio & mobility':'Recovery')+'</div><div class="exercise-heading workout-heading"><h2>'+h(p.name)+'</h2>'+exerciseReference(t,p.name)+'</div><p class="subtitle">'+h(p.desc)+(t!=='rest'?' · '+h(sessionTime(d,t)):'')+'</p></div><select id="workoutType" aria-label="Change workout for selected date">'+Object.entries(TYPES).map(([k,v])=>'<option value="'+k+'" '+(k===t?'selected':'')+'>'+h(v.name)+'</option>').join('')+'</select></div>'+
 (t!==planned(d)?'<p class="small muted">Schedule adjusted for this day. '+btn('Use scheduled','reset-type','ghost')+'</p>':'')+
 (r==='rest'?'<div class="notice safety section-gap"><strong>No workout suggested today.</strong><p>'+h(adapt.text)+'</p></div>'+ (p.ex&&Object.keys(s.exercises||{}).length?'<details><summary>View previously logged sets</summary>'+routineExercises(d,p).filter(x=>s.exercises?.[x.id]?.length).map(x=>renderExercise(d,x,true)).join('')+'</details>':''):
 p.ex?'<div class="profile-line section-gap"><span class="field-label">Working sets completed</span><span class="tag" id="setProgress">'+doneSets+' / '+total+'</span></div><div class="progress-line"><div class="green" style="width:'+(total?doneSets/total*100:0)+'%"></div></div>'+
-'<div class="session-flow"><div><strong>5–10 min</strong><span>Gentle warm-up</span></div><div><strong>'+h(adapt.strengthTime)+'</strong><span>Full-body strength</span></div><div><strong>5–10 min</strong><span>Easy cool-down</span></div></div><p class="small muted">'+h(adapt.text)+' Breathe continuously, rest until comfortable, and skip the extras or stop early rather than rush to fill the hour. Dumbbells: weight per hand. Barbell: total bar plus plates. Compare the same exercise variation.</p>'+restTimerMarkup()+exercises.map(x=>x.optional?'<details class="optional-ex" '+(s.exercises?.[x.id]?.length||s.ratings?.[x.id]?'open':'')+'><summary>Optional assisted pull-ups</summary>'+renderExercise(d,x,historic||plannedSetCount(d,x)===0)+'</details>':renderExercise(d,x,historic||plannedSetCount(d,x)===0)).join(''):
+'<div class="session-flow"><div><strong>5–10 min</strong><span>Gentle warm-up</span></div><div><strong>'+h(adapt.strengthTime)+'</strong><span>Full-body strength</span></div><div><strong>5–10 min</strong><span>Easy cool-down</span></div></div><p class="small muted">'+h(adapt.text)+' Breathe continuously, rest until comfortable, and skip the extras or stop early rather than rush to fill the hour. Dumbbells: weight per hand. Barbell: total bar plus plates. Compare the same exercise variation. Tap ↗ for technique examples, not prescribed loads or intensity.</p>'+restTimerMarkup()+exercises.map(x=>x.optional?'<details class="optional-ex" '+(s.exercises?.[x.id]?.length||s.ratings?.[x.id]?'open':'')+'><summary>Optional assisted pull-ups</summary>'+renderExercise(d,x,historic||plannedSetCount(d,x)===0)+'</details>':renderExercise(d,x,historic||plannedSetCount(d,x)===0)).join(''):
 isCardio(t)?cardioPlan(d,p):t==='rest'?'<div class="notice section-gap">Rest is part of training. No workout required.</div>':'<p class="small muted">Gentle range of motion only. No need to force a stretch.</p>')+
 '</section>'+
 (r!=='rest'&&(isCardio(t)||t==='mobility')?mobility(d):'')+
@@ -423,7 +688,7 @@ nutritionCard(d)+saunaCard(d,s)+'<div class="footer-note">'+(storageOK?'Saved au
 }
 function cardioPlan(d,p){
  const s=existing(d),adapt=profile(d);
- return '<div class="session-flow"><div><strong>5–10 min</strong><span>Slow warm-up</span></div><div><strong>'+h(adapt.cardio)+'</strong><span>Easy conversational cardio</span></div><div><strong>5–10 min</strong><span>Slow cool-down</span></div></div><p class="small muted">Choose the treadmill or bike at a comfortable conversational effort, then stretch gently. No intervals or incline targets. Shorten or skip cardio if tired; stop if symptoms develop.</p><div class="form-grid section-gap"><label class="field-wrap"><span class="field-label">Cardio activity</span><select id="cardioActivity"><option value="">Choose activity</option>'+['Treadmill walk','Stationary bike','Other easy cardio','Stretching only'].map(x=>'<option '+(s.cardioActivity===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label><label class="field-wrap"><span class="field-label">Distance (mi, optional)</span>'+num('distance',s.distance,'Optional')+'</label></div><p class="small muted">Suggested: '+h(p.cardio)+'; record your actual time below.</p>';
+ return '<div class="session-flow"><div><strong>5–10 min</strong><span>Slow warm-up</span></div><div><strong>'+h(adapt.cardio)+'</strong><span>Easy conversational cardio</span></div><div><strong>5–10 min</strong><span>Slow cool-down</span></div></div><p class="small muted">Choose the treadmill or bike at a comfortable conversational effort, then stretch gently. No intervals or incline targets. Shorten or skip cardio if tired; stop if symptoms develop.</p><div class="form-grid section-gap"><label class="field-wrap"><span class="field-label">Cardio activity</span><select id="cardioActivity"><option value="">Choose activity</option>'+['Treadmill walk','Stationary bike','Other easy cardio','Stretching only'].map(x=>'<option '+(s.cardioActivity===x?'selected':'')+'>'+x+'</option>').join('')+'</select></label><label class="field-wrap"><span class="field-label">Distance (mi, optional)</span>'+num('distance',s.distance,'Optional')+'</label></div><p class="small muted">Suggested: '+h(p.cardio)+'; record your actual time below.</p>'+(s.cardioActivity&&s.cardioActivity!==p.cardio&&s.cardioActivity!=='Stretching only'?'<div class="exercise-heading cardio-reference"><span class="small muted">Selected cardio example</span>'+exerciseReference(s.cardioActivity==='Treadmill walk'?'walk':s.cardioActivity==='Stationary bike'?'bike':'cardio',s.cardioActivity)+'</div>':'')+'';
 }
 function saunaRounds(s){return Array.isArray(s?.saunaRounds)?s.saunaRounds:[]}
 function loggedRounds(s){return s?.sauna?saunaRounds(s).filter(r=>finiteEntry(r.minutes)&&Number(r.minutes)>0):[]}
@@ -453,10 +718,10 @@ function updateSaunaTotals(){
 }
 
 function renderExercise(d,x,loggedOnly=false){let n=loggedOnly?(existing(d).exercises?.[x.id]?.length||0):rowCount(d,x),arr=existing(d).exercises?.[x.id]||[],finished=n>0&&setCount(d,x)===n,prev=previous(d,x.id),recommendation=loggedOnly?null:nextSuggestion(x,exerciseHistory(d,x.id));
-return '<div class="exercise '+(finished?'complete':'')+'"><div class="exercise-top">'+check('exercise',finished,'Complete '+x.name,'data-ex="'+x.id+'"')+'<div class="exercise-name"><strong>'+h(x.name)+'</strong><span class="muted">'+(loggedOnly?'Logged sets':plannedSetCount(d,x)+' × '+h(scaledTarget(d,x)))+'</span>'+(prev?'<span class="muted">Last: '+h(prev)+'</span>':'')+'</div></div>'+suggestionMarkup(x,recommendation,'Suggested working target')+variantMarkup(d,x,loggedOnly)+'<div class="set-table">'+(x.id==='pullup'?'':'<div class="set-row set-header"><span>Set</span><span>'+h(x.unit)+'</span><span>'+h(x.weight)+'</span><span>Done</span></div>')+
+return '<div class="exercise '+(finished?'complete':'')+'"><div class="exercise-top">'+check('exercise',finished,'Complete '+x.name,'data-ex="'+x.id+'"')+'<div class="exercise-name"><div class="exercise-heading"><strong>'+h(x.name)+'</strong>'+exerciseReference(x.id,x.name)+'</div><span class="muted">'+(loggedOnly?'Logged sets':plannedSetCount(d,x)+' × '+h(scaledTarget(d,x)))+'</span>'+(prev?'<span class="muted">Last: '+h(prev)+'</span>':'')+'</div></div>'+suggestionMarkup(x,recommendation,'Suggested working target')+variantMarkup(d,x,loggedOnly)+'<div class="set-table">'+(x.id==='pullup'?'':'<div class="set-row set-header"><span>Set</span><span>'+h(x.unit)+'</span><span>'+h(x.weight)+'</span><span>Done</span></div>')+
 Array.from({length:n},(_,i)=>{const r=arr[i]||{};const meta='data-ex="'+x.id+'" data-set="'+i+'"';if(x.id==='pullup')return pullupRow(r,i,meta);return '<div class="set-row"><span class="set-label">Set '+(i+1)+'</span>'+num('reps',r.reps,'—',meta+' aria-label="'+h(x.name+' set '+(i+1)+' '+x.unit)+'"')+num('weight',r.weight,'—',meta+' aria-label="'+h(x.name+' set '+(i+1)+' '+x.weight)+'"')+check('setdone',r.done,'Complete '+x.name+' set '+(i+1),meta)+'</div>'}).join('')+
 '<div class="buttons">'+''+(n>x.sets?btn('Remove last','remove-set','ghost',x.id):'')+'</div></div>'+ratingMarkup(d,x)+'</div>'}
-function mobility(d){const s=existing(d),count=MOB.filter(x=>s.mob?.[x[0]]).length;return section('Mobility & stretching <span class="tag">'+count+'/'+MOB.length+'</span>','<p class="small muted">Choose comfortable stretches from this checklist; 5–15 minutes if tolerated. Breathe normally; never push through sharp pain.</p><div class="progress-line"><div class="green" style="width:'+count/MOB.length*100+'%"></div></div>'+MOB.map(([id,n,duration,desc])=>'<label class="routine-row">'+check('mob',s.mob?.[id],'Complete '+n,'data-mob="'+id+'"')+'<span class="description"><div>'+h(n)+'</div><small>'+h(desc)+'</small></span><span class="duration">'+duration+'</span></label>').join('')+'<p class="small muted">Optional recovery only. Choose a few movements you tolerate; no need to complete the entire list.</p>')}
+function mobility(d){const s=existing(d),count=MOB.filter(x=>s.mob?.[x[0]]).length;return section('Mobility & stretching <span class="tag">'+count+'/'+MOB.length+'</span>','<p class="small muted">Choose comfortable stretches from this checklist; 5–15 minutes if tolerated. Breathe normally; never push through sharp pain.</p><div class="progress-line"><div class="green" style="width:'+count/MOB.length*100+'%"></div></div>'+MOB.map(([id,n,duration,desc])=>'<div class="routine-row mobility-row">'+check('mob',s.mob?.[id],'Complete '+n,'data-mob="'+id+'" id="mob-'+id+'"')+'<div class="description"><div class="exercise-heading"><label for="mob-'+id+'">'+h(n)+'</label>'+exerciseReference(id,n)+'</div><label for="mob-'+id+'"><small>'+h(desc)+'</small></label></div><span class="duration">'+duration+'</span></div>').join('')+'<p class="small muted">Optional recovery only. Choose a few movements you tolerate; no need to complete the entire list.</p>')}
 function calendar(){
 const dates=monthDates(calMonth),records=Object.keys(state.days).filter(d=>d.startsWith(calMonth)&&hasData(d)).sort().reverse();
 return '<div class="page-head"><div><div class="eyebrow">Your schedule</div><h1>CALENDAR</h1><p class="subtitle">Tap any day to log or review training.</p></div></div><section class="card"><div class="calendar-head">'+btn('‹','cal-prev','ghost')+'<h2>'+h(monthTitle(calMonth))+'</h2>'+btn('›','cal-next','ghost')+'</div><div class="calendar-grid">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>'<div class="weekday">'+x+'</div>').join('')+
